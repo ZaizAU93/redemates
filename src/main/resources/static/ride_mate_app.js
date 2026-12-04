@@ -311,8 +311,6 @@ async function registerUser() {
             document.getElementById('notifyBanner')?.classList.add('hidden');
         }
 
-
-
         userCurrency = currentUser.currency || 'BYN';
         updatePricePlaceholder();
 
@@ -323,6 +321,8 @@ async function registerUser() {
     } catch (e) {
         showMessage(e.message, 'Ошибка');
     }
+
+
 }
 
 function applyRole(role) {
@@ -462,7 +462,9 @@ async function loadNearbyRides() {
         item.innerHTML = `
             <div style="font-weight:600;margin-bottom:4px;">${roleIcon} ${ride.role === 'DRIVER' ? 'Водитель' : 'Пассажир'}</div>
             <div style="font-size:13px;margin-bottom:4px;">
-                ${ride.fromAddress || `${ride.fromLat.toFixed(4)}, ${ride.fromLon.toFixed(4)}`} → 
+               ${ride.fromAddress && !ride.fromAddress.startsWith('Точка')
+            ? ride.fromAddress
+            : `${ride.fromLat.toFixed(4)}, ${ride.fromLon.toFixed(4)}`}
                 ${ride.toAddress || `${ride.toLat.toFixed(4)}, ${ride.toLon.toFixed(4)}`}
             </div>
             <div style="font-size:12px;color:var(--text-secondary);">
@@ -1255,12 +1257,14 @@ function renderRideCardUnified(ride) {
         };
         actions.appendChild(cancelBtn);
     } else if (ride.status === 'MATCHED') {
-        const chatBtn = document.createElement('button');
-        chatBtn.className = 'btn btn-sm';
-        chatBtn.textContent = '💬 Чат';
-        chatBtn.onclick = () => { switchScreen('chatsScreen'); openChat(ride.acceptedMatchId); };
-        actions.appendChild(chatBtn);
-
+        // Кнопка "Чат" только если есть acceptedMatchId И матч CONFIRMED
+        if (ride.acceptedMatchId) {
+            const chatBtn = document.createElement('button');
+            chatBtn.className = 'btn btn-sm';
+            chatBtn.textContent = '💬 Чат';
+            chatBtn.onclick = () => { switchScreen('chatsScreen'); openChat(ride.acceptedMatchId); };
+            actions.appendChild(chatBtn);
+        }
         const responsesBtn = document.createElement('button');
         responsesBtn.className = 'btn btn-sm btn-secondary';
         responsesBtn.textContent = 'Отклики';
@@ -2567,7 +2571,7 @@ async function openProfileScreen() {
 
 
 
-(async () => {
+/*(async () => {
     if (isTestMode) {
         const asParam = new URLSearchParams(location.search).get('as');
         if (asParam) localStorage.setItem('ridemateTestUser', asParam);
@@ -2588,6 +2592,11 @@ async function openProfileScreen() {
         ensureTestPanel(savedId);
     }
     await registerUser();
+    const sp = document.getElementById('splashScreen');
+    if (sp) {
+        sp.style.opacity = '0';
+        setTimeout(() => sp.remove(), 600);
+    }
     const startParam = tg.initDataUnsafe?.start_param || '';
     if (startParam.startsWith('ride_')) {
         const sharedRideId = parseInt(startParam.slice(5));
@@ -2601,8 +2610,52 @@ async function openProfileScreen() {
     startMatchNotifications();
     setTimeout(initMainMap, 100);
 
+})(); */
+(async () => {
+    try {
+        if (isTestMode) {
+            const asParam = new URLSearchParams(location.search).get('as');
+            if (asParam) localStorage.setItem('ridemateTestUser', asParam);
+            const savedId = localStorage.getItem('ridemateTestUser');
+            if (!savedId) {
+                ensureTestPanel(null);
+                return;
+            }
+            const meta = TEST_USERS.find(u => String(u.id) === String(savedId));
+            try {
+                const resp = await fetch(`/debug/init-data?userId=${savedId}&firstName=${encodeURIComponent(meta?.firstName || 'Тест')}`);
+                if (!resp.ok) throw new Error('Не удалось получить тестовый initData (статус ' + resp.status + ')');
+                tgInitData = (await resp.json()).initData;
+            } catch (e) {
+                alert('Ошибка тестовой авторизации: ' + e.message + '\n\nПроверьте, что бэкенд запущен на ' + location.origin);
+                return;
+            }
+            ensureTestPanel(savedId);
+        }
+        await registerUser();
+        const startParam = tg.initDataUnsafe?.start_param || '';
+        if (startParam.startsWith('ride_')) {
+            const sharedRideId = parseInt(startParam.slice(5));
+            if (sharedRideId) setTimeout(() => openRideDetails(sharedRideId), 800);
+        }
+        startUnreadPolling();
+        bindChatViewport();
+        await loadMatchNotifications();
+        loadActiveRide();
+        startMatchNotifications();
+        setTimeout(initMainMap, 100);
+    } catch (e) {
+        console.error('Fatal init error:', e);
+        alert('Ошибка запуска: ' + e.message);
+    } finally {
+        // ГАсим splash ВСЕГДА — даже при ошибке
+        const sp = document.getElementById('splashScreen');
+        if (sp) {
+            sp.style.opacity = '0';
+            setTimeout(() => sp.remove(), 600);
+        }
+    }
 })();
-
 
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.star').forEach(star => {
@@ -2622,19 +2675,25 @@ const reviewsCache = new Map();
 async function reverseGeocodeShort(lat, lon) {
     const key = lat.toFixed(4) + ',' + lon.toFixed(4);
     if (addressCache.has(key)) return addressCache.get(key);
+
     try {
-        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=ru`);
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=ru&zoom=16`);
         const data = await r.json();
         let addr = data?.display_name || null;
         if (addr) {
+            // Берём первые 3 части адреса (улица, район, город)
             const parts = addr.split(',');
             addr = parts.slice(0, 3).join(',').trim();
+            // Убираем повторяющиеся "Точка" и лишние пробелы
+            addr = addr.replace(/Точка\s*/g, '').replace(/\s{2,}/g, ' ').trim();
         }
-        const result = addr || `Точка (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+        const result = addr || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
         addressCache.set(key, result);
         return result;
     } catch (e) {
-        return `Точка (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
+        const fallback = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+        addressCache.set(key, fallback);
+        return fallback;
     }
 }
 
@@ -3567,7 +3626,9 @@ function drawRideMarkers(rides) {
                 </div>
                 <div style="font-size:13px;margin-bottom:4px;">
                     <strong>Маршрут:</strong><br>
-                    ${ride.fromAddress || `${ride.fromLat.toFixed(4)}, ${ride.fromLon.toFixed(4)}`} → 
+                    ${ride.fromAddress && !ride.fromAddress.startsWith('Точка')
+            ? ride.fromAddress
+            : `${ride.fromLat.toFixed(4)}, ${ride.fromLon.toFixed(4)}`}
                     ${ride.toAddress || `${ride.toLat.toFixed(4)}, ${ride.toLon.toFixed(4)}`}
                 </div>
                 <div style="font-size:13px;margin-bottom:4px;">
