@@ -2817,6 +2817,48 @@ async function loadRecentReviewsScreen(telegramId) {
     }
 }
 
+async function loadUserReviews(telegramId, container) {
+    if (!telegramId || !container) return;
+
+    // Кэш: повторно не дёргаем сервер
+    if (reviewsCache.has(telegramId)) {
+        container.innerHTML = reviewsCache.get(telegramId);
+        return;
+    }
+
+    try {
+        container.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);">Загрузка отзывов...</div>';
+        const resp = await fetch(`/api/reviews/about?telegramId=${telegramId}`, {
+            headers: { 'X-Telegram-Init-Data': tgInitData }
+        });
+        if (!resp.ok) { container.innerHTML = ''; return; }
+
+        const reviews = await resp.json();
+        if (!reviews.length) {
+            const emptyHtml = '<div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Отзывов пока нет</div>';
+            container.innerHTML = emptyHtml;
+            reviewsCache.set(telegramId, emptyHtml);
+            return;
+        }
+
+        let html = '<div style="font-size:12px;font-weight:600;margin-bottom:4px;color:var(--text-secondary);">Последние отзывы:</div>';
+        reviews.slice(0, 2).forEach(r => {
+            html += `<div style="font-size:12px;padding:6px 8px;background:#f8f9fa;border-radius:8px;margin-bottom:4px;border-left:2px solid var(--primary);">
+                <strong>${escapeHtml(r.authorName || 'Пользователь')}</strong>
+                <span style="color:#ff9800;">${'⭐'.repeat(r.rating || 0)}</span>
+                ${r.comment ? `<div style="margin-top:2px;color:var(--text-primary);">"${escapeHtml(r.comment)}"</div>` : ''}
+            </div>`;
+        });
+        if (reviews.length > 2) {
+            html += `<div style="font-size:11px;color:var(--primary);margin-top:2px;">...и ещё ${reviews.length - 2} отзывов</div>`;
+        }
+        container.innerHTML = html;
+        reviewsCache.set(telegramId, html);
+    } catch (e) {
+        container.innerHTML = '';
+    }
+}
+
 async function openRideDetails(rideId) {
     const resp = await fetch(`/api/rides/${rideId}`, { headers: { 'X-Telegram-Init-Data': tgInitData } });
     if (!resp.ok) { showMessage('Не удалось загрузить детали', 'Ошибка'); return; }
