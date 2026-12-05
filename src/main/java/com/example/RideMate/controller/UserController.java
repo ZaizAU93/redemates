@@ -46,7 +46,8 @@ public class UserController {
         String lastName  = tgUser.path("last_name").asText("");
         String username  = tgUser.hasNonNull("username") ? tgUser.get("username").asText() : null;
         String language  = tgUser.hasNonNull("language_code") ? tgUser.get("language_code").asText() : null;
-        User user = userService.registerOrUpdate(telegramId, username, firstName, lastName, language, null);
+        String photoUrl = tgUser.hasNonNull("photo_url") ? tgUser.get("photo_url").asText() : null;
+        User user = userService.registerOrUpdate(telegramId, username, firstName, lastName, language, null, photoUrl);
         return toDTO(user);
     }
 
@@ -103,7 +104,8 @@ public class UserController {
                 vehicle != null ? vehicle.getColor() : null,
                 vehicle != null ? vehicle.getSeats() : null,
                 user.getCurrency() != null ? user.getCurrency() : "BYN",
-                user.getAboutMe()
+                user.getAboutMe(),
+                user.getPhotoUrl()
         );
     }
 }

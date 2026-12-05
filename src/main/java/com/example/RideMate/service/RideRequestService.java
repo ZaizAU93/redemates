@@ -1034,21 +1034,17 @@ public class RideRequestService {
     public RideRequestDetailsDTO getDetails(Long requestId, Long viewerTelegramId) {
         RideRequest r = rideRequestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Заявка не найдена"));
-
         User owner = r.getUser();
         Vehicle vehicle = null;
         if (r.getRole() == Role.DRIVER) {
             vehicle = vehicleService.getVehicleForUser(owner.getTelegramId());
         }
-
         String ownerName = owner.getFirstName() != null && !owner.getFirstName().isBlank()
                 ? owner.getFirstName() : "Пользователь";
         if (owner.getLastName() != null && !owner.getLastName().isBlank()) {
             ownerName += " " + owner.getLastName();
         }
-
         boolean isMine = viewerTelegramId != null && owner.getTelegramId().equals(viewerTelegramId);
-
         return new RideRequestDetailsDTO(
                 r.getId(),
                 r.getRole().name(),
@@ -1069,6 +1065,8 @@ public class RideRequestService {
                 owner.getTelegramId(),
                 owner.getRating(),
                 owner.getTripCount(),
+                owner.getPhotoUrl(),      // ← новое
+                owner.getAboutMe(),       // ← новое
                 vehicle != null ? vehicle.getBrand() : null,
                 vehicle != null ? vehicle.getModel() : null,
                 vehicle != null ? vehicle.getColor() : null,
@@ -1357,6 +1355,36 @@ public class RideRequestService {
                 r.setStatus(RideStatus.EXPIRED);
                 rideRequestRepository.save(r);
             }
+        }
+
+        // 🔥 Долговисящие MATCHED без подтверждённой брони — тоже протухают
+        List<RideRequest> staleMatched = rideRequestRepository
+                .findByStatusAndDepartureTimeBefore(RideStatus.MATCHED, now.minusHours(24));
+        for (RideRequest r : staleMatched) {
+            Match m = r.getAcceptedMatchId() != null
+                    ? matchRepository.findById(r.getAcceptedMatchId()).orElse(null)
+                    : null;
+            boolean confirmed = m != null &&
+                    (m.getStatus() == MatchStatus.CONFIRMED || m.getStatus() == MatchStatus.COMPLETED);
+            if (confirmed) continue; // подтверждённые брони закрываются отчётом о поездке
+
+            User owner = r.getUser();
+            if (owner != null && owner.getChatId() != null) {
+                telegramBotService.sendMessage(owner.getChatId(),
+                        "⏰ Бронь по вашей заявке так и не была подтверждена — заявка закрыта.");
+            }
+            List<Match> pendingMatches = matchRepository.findByRideRequestIdAndStatus(r.getId(), MatchStatus.PENDING);
+            for (Match m2 : pendingMatches) {
+                m2.setStatus(MatchStatus.REJECTED);
+                matchRepository.save(m2);
+                User responder = m2.getResponder();
+                if (responder != null && responder.getChatId() != null) {
+                    telegramBotService.sendMessage(responder.getChatId(),
+                            "⏰ Заявка, на которую вы откликнулись, закрыта по истечении времени.");
+                }
+            }
+            r.setStatus(RideStatus.EXPIRED);
+            rideRequestRepository.save(r);
         }
     }
 

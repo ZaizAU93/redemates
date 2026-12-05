@@ -42,4 +42,7 @@ public class Vehicle {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @Column(name = "verified_at")
+    private LocalDateTime verifiedAt;
+
 }

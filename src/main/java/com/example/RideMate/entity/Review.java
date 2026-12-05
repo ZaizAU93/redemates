@@ -1,13 +1,11 @@
 package com.example.RideMate.entity;
 
-
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "reviews")
 public class Review {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -25,7 +23,7 @@ public class Review {
     private User reviewed;
 
     @Column(nullable = false)
-    private Integer rating; // 1-5
+    private Integer rating;
 
     @Column(length = 1000)
     private String comment;
@@ -33,8 +31,17 @@ public class Review {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    // геттеры и сеттеры
+    @Column(nullable = false)
+    private Boolean hidden = false;
+
+    @Column(name = "hidden_reason", length = 255)
+    private String hiddenReason;
+
+    @Column(name = "hidden_at")
+    private LocalDateTime hiddenAt;
+
     public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
     public RideRequest getRideRequest() { return rideRequest; }
     public void setRideRequest(RideRequest rideRequest) { this.rideRequest = rideRequest; }
     public User getReviewer() { return reviewer; }
@@ -47,4 +54,10 @@ public class Review {
     public void setComment(String comment) { this.comment = comment; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public Boolean getHidden() { return hidden; }
+    public void setHidden(Boolean hidden) { this.hidden = hidden; }
+    public String getHiddenReason() { return hiddenReason; }
+    public void setHiddenReason(String hiddenReason) { this.hiddenReason = hiddenReason; }
+    public LocalDateTime getHiddenAt() { return hiddenAt; }
+    public void setHiddenAt(LocalDateTime hiddenAt) { this.hiddenAt = hiddenAt; }
 }

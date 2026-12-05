@@ -36,5 +36,14 @@ public class Report {
     @Column(nullable = false)
     private ReportStatus status = ReportStatus.NEW;
 
+    @Column(name = "resolved_at")
+    private LocalDateTime resolvedAt;
+
+    @Column(name = "resolution_note", length = 2000)
+    private String resolutionNote;
+
+    @Column(name = "ride_request_id")
+    private Long rideRequestId;
+
 
 }

@@ -162,6 +162,7 @@ public class MessageService {
                     peer.getFirstName() != null && !peer.getFirstName().isBlank() ? peer.getFirstName() : "Пользователь",
                     peer.getUsername(),
                     peer.getTelegramId(),
+                    peer.getPhotoUrl(),  // ← ДОБАВИТЬ
                     last != null ? last.getText() : null,
                     last != null ? last.getCreatedAt() : null,
                     unreadByMatch.getOrDefault(m.getId(), 0L),

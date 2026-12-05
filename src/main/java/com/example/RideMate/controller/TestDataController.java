@@ -8,6 +8,7 @@ import com.example.RideMate.entity.Vehicle;
 import com.example.RideMate.repository.RideRequestRepository;
 import com.example.RideMate.repository.VehicleRepository;
 import com.example.RideMate.service.UserService;
+import jakarta.transaction.Transactional;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
@@ -123,6 +124,8 @@ public class TestDataController {
         }
         return user;
     }
+
+
 
     private void ensureVehicle(User owner, String brand, String model, String color, int seats) {
         if (vehicleRepository.findFirstByOwnerIdOrderByCreatedAtDesc(owner.getId()) != null) return;

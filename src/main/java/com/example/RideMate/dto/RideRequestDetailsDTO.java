@@ -23,11 +23,12 @@ public record RideRequestDetailsDTO(
         Long ownerTelegramId,
         Double ownerRating,
         Integer ownerTripCount,
+        String ownerPhotoUrl,      // ← новое
+        String ownerAboutMe,       // ← новое
         String vehicleBrand,
         String vehicleModel,
         String vehicleColor,
         Integer vehicleSeats,
         boolean isMine,
         java.util.List<RoutePointDTO> waypoints
-) {
-}
+) {}

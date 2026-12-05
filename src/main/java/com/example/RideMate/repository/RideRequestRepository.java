@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -182,6 +184,7 @@ public interface RideRequestRepository extends JpaRepository<RideRequest, Long> 
 
     List<RideRequest> findByUserIdAndStatusIn(Long userId, List<RideStatus> statuses);
 
+    /*
     @Query("SELECT r FROM RideRequest r WHERE r.status IN " +
             "(com.example.RideMate.entity.RideStatus.ACTIVE, com.example.RideMate.entity.RideStatus.MATCHED) " +
             "AND ST_Distance(r.fromLocation, :userPoint) <= :radius " +
@@ -190,4 +193,19 @@ public interface RideRequestRepository extends JpaRepository<RideRequest, Long> 
             @Param("userPoint") Point userPoint,
             @Param("radius") int radiusMeters,
             @Param("excludeUserId") Long excludeUserId);
+    */
+
+    @Query("SELECT r FROM RideRequest r WHERE r.status IN " +
+            "(com.example.RideMate.entity.RideStatus.ACTIVE, com.example.RideMate.entity.RideStatus.MATCHED) " +
+            "AND (r.status = com.example.RideMate.entity.RideStatus.ACTIVE OR r.role = com.example.RideMate.entity.Role.DRIVER) " +
+            "AND (r.availableSeats IS NULL OR r.availableSeats > 0) " +
+            "AND ST_Distance(r.fromLocation, :userPoint) <= :radius " +
+            "AND r.user.id != :excludeUserId")
+    List<RideRequest> findActiveRidesNearLocation(
+            @Param("userPoint") Point userPoint,
+            @Param("radius") int radiusMeters,
+            @Param("excludeUserId") Long excludeUserId);
+    Page<RideRequest> findByStatus(RideStatus status, Pageable pageable);
+    Page<RideRequest> findAllByOrderByCreatedAtDesc(Pageable pageable);
+    long countByCreatedAtAfter(LocalDateTime time);
 }

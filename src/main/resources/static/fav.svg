@@ -1,0 +1,20 @@
+        <svg width="32" height="32" viewBox="0 0 120 120" onclick="openMenuModal()" style="flex-shrink:0;cursor:pointer;">
+            <defs>
+                <linearGradient id="bgH" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#0088cc"/>
+                    <stop offset="100%" stop-color="#005f99"/>
+                </linearGradient>
+                <linearGradient id="roadH" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#4CAF50"/>
+                    <stop offset="100%" stop-color="#00E5FF"/>
+                </linearGradient>
+            </defs>
+            <circle cx="60" cy="60" r="60" fill="url(#bgH)"/>
+            <text x="60" y="64" font-family="Arial Black, Arial, sans-serif" font-size="44"
+                  font-weight="900" fill="#FFFFFF" text-anchor="middle" letter-spacing="-2">RM</text>
+            <path d="M 26 89 Q 50 78 65 84 T 88 82" stroke="url(#roadH)" stroke-width="5"
+                  fill="none" stroke-linecap="round"/>
+            <circle cx="26" cy="89" r="4.5" fill="#FFFFFF"/>
+            <path d="M 88 60 C 82 60 79 64 79 68 C 79 74 88 80 88 80 C 88 80 97 74 97 68 C 97 64 94 60 88 60 Z"
+                  fill="#FF6B6B" stroke="#FFFFFF" stroke-width="2"/>
+        </svg>

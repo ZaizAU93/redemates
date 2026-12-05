@@ -18,7 +18,8 @@ public class UserService {
     @Transactional
     public User registerOrUpdate(Long telegramId, String username,
                                  String firstName, String lastName,
-                                 String languageCode, Boolean isPremium) {
+                                 String languageCode, Boolean isPremium,
+                                 String photoUrl) {
         User user = userRepository.findByTelegramId(telegramId)
                 .orElseGet(User::new);
         user.setTelegramId(telegramId);
@@ -27,6 +28,10 @@ public class UserService {
         user.setLastName(lastName);
         user.setLanguageCode(languageCode);
         user.setPremium(isPremium);
+        // Обновляем только если Telegram реально прислал ссылку (не затираем пустым)
+        if (photoUrl != null && !photoUrl.isBlank()) {
+            user.setPhotoUrl(photoUrl);
+        }
         return userRepository.save(user);
     }
 
@@ -38,6 +43,12 @@ public class UserService {
         return userRepository.save(user);
     }
 
+    @jakarta.transaction.Transactional
+    public User registerOrUpdate(Long telegramId, String username,
+                                 String firstName, String lastName,
+                                 String languageCode, Boolean isPremium) {
+        return registerOrUpdate(telegramId, username, firstName, lastName, languageCode, isPremium, null);
+    }
     // Новый метод
     @Transactional
     public void updateChatId(Long telegramId, Long chatId) {

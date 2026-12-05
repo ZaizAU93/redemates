@@ -1,368 +1,534 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RideMate — Панель администратора</title>
+  <title>RideMate Admin</title>
   <style>
-    :root { --primary: #0088cc; --bg: #f4f5f7; --card: #fff; --text: #1c2333; --muted: #6b7280; --danger: #d32f2f; --success: #4CAF50; --warn: #f57f17; }
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
-    header { background: #1e1e1e; color: #fff; padding: 12px 16px; display: flex; gap: 12px; align-items: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-    header input { padding: 8px 12px; border-radius: 6px; border: none; width: 280px; font-size: 14px; }
-    .tabs { display: flex; gap: 8px; padding: 12px 16px; background: #fff; border-bottom: 1px solid #ddd; overflow-x: auto; }
-    .tabs button { padding: 8px 16px; border: 1px solid #ddd; background: #fff; border-radius: 8px; cursor: pointer; font-weight: 500; white-space: nowrap; transition: all 0.2s; }
-    .tabs button.on { background: var(--primary); color: #fff; border-color: var(--primary); }
-    main { padding: 16px; max-width: 1000px; margin: 0 auto; }
-    .card { background: var(--card); border: 1px solid #e2e2e2; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-    .act { padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; color: #fff; font-size: 13px; font-weight: 500; margin-right: 6px; margin-top: 8px; transition: opacity 0.2s; }
-    .act:hover { opacity: 0.85; }
-    .ok { background: var(--success); } .ban { background: var(--danger); } .dis { background: #757575; } .warn { background: var(--warn); }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #fff; }
-    .b-ACTIVE { background: var(--success); } .b-RESTRICTED { background: var(--warn); } .b-BANNED { background: var(--danger); } .b-NEW { background: var(--danger); } .b-REVIEWED { background: var(--success); } .b-DISMISSED { background: #9e9e9e; }
-    .stat { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-    .stat div { background: #fff; border: 1px solid #e2e2e2; border-radius: 10px; padding: 16px 20px; font-size: 24px; font-weight: 700; flex: 1; min-width: 120px; text-align: center; }
-    .stat span { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .muted { color: var(--muted); font-size: 13px; }
-    .filters { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
-    .filters input, .filters select { padding: 8px 12px; border: 1px solid #ccc; border-radius: 8px; font-size: 14px; }
-    .filters input { flex: 1; min-width: 200px; }
-    .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-    .details { margin-top: 8px; padding-top: 8px; border-top: 1px solid #f0f0f0; font-size: 13px; color: var(--muted); line-height: 1.5; }
-    .loading { text-align: center; padding: 40px; color: var(--muted); font-size: 16px; }
-    a { color: var(--primary); text-decoration: none; }
+    :root {
+      --bg: #f5f7fa; --card: #fff; --border: #e4e7ed;
+      --text: #1a1a2e; --text2: #7a8299;
+      --primary: #0088cc; --danger: #e53935; --warn: #f57f17; --ok: #2e7d32; --purple: #7b1fa2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+
+    header { background: #1a1a2e; color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 100; }
+    header h1 { font-size: 18px; flex: 1; }
+    header input { padding: 8px 12px; border-radius: 8px; border: none; width: 220px; font-size: 13px; }
+    header input#operatorInput { width: 140px; }
+
+    .tabs { display: flex; gap: 4px; padding: 10px 20px; background: var(--card); border-bottom: 1px solid var(--border); overflow-x: auto; position: sticky; top: 53px; z-index: 99; }
+    .tab { padding: 8px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; font-size: 13px; border: 1px solid transparent; }
+    .tab:hover { background: #f0f2f5; }
+    .tab.active { background: var(--primary); color: #fff; }
+    .tab .cnt { background: var(--danger); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 11px; margin-left: 4px; }
+    .tab.active .cnt { background: rgba(255,255,255,.3); }
+
+    main { padding: 16px 20px; max-width: 1400px; margin: 0 auto; }
+
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .stat b { display: block; font-size: 26px; color: var(--primary); }
+    .stat span { font-size: 12px; color: var(--text2); }
+
+    .toolbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+    .toolbar input, .toolbar select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; }
+    .toolbar input[type=text] { flex: 1; min-width: 160px; }
+
+    table { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; border-collapse: collapse; }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+    th { background: #f8f9fb; font-weight: 600; color: var(--text2); font-size: 12px; white-space: nowrap; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fafbfc; }
+    td.mono { font-family: monospace; font-size: 12px; }
+    td.nowrap { white-space: nowrap; }
+
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+    .b-ACTIVE { background: #e8f5e9; color: var(--ok); }
+    .b-RESTRICTED { background: #fff8e1; color: var(--warn); }
+    .b-BANNED { background: #ffebee; color: var(--danger); }
+    .b-NEW { background: #fff8e1; color: var(--warn); }
+    .b-REVIEWED { background: #e8f5e9; color: var(--ok); }
+    .b-DISMISSED { background: #f0f2f5; color: var(--text2); }
+    .b-RESOLVED { background: #e8f5e9; color: var(--ok); }
+    .b-DISPUTED { background: #f3e5f5; color: var(--purple); }
+    .b-CONFIRMED { background: #e3f2fd; color: #1565c0; }
+    .b-hidden { background: #ffebee; color: var(--danger); }
+    .b-shown { background: #e8f5e9; color: var(--ok); }
+    .b-verified { background: #e8f5e9; color: var(--ok); }
+    .b-notverified { background: #f0f2f5; color: var(--text2); }
+
+    .btn { padding: 5px 10px; border: none; border-radius: 7px; cursor: pointer; font-size: 12px; background: var(--primary); color: #fff; }
+    .btn:hover { opacity: .9; }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn.sec { background: #eceff1; color: var(--text); }
+    .btn.dan { background: var(--danger); }
+    .btn.warn { background: var(--warn); }
+    .btn.ok { background: var(--ok); }
+    .btn.pur { background: var(--purple); }
+
+    .pager { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 14px 0; font-size: 13px; color: var(--text2); }
+    .pager button { padding: 6px 12px; border: 1px solid var(--border); background: #fff; border-radius: 8px; cursor: pointer; }
+    .pager button:disabled { opacity: .4; cursor: default; }
+
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: center; justify-content: center; z-index: 200; padding: 16px; }
+    .modal.open { display: flex; }
+    .modal-box { background: #fff; border-radius: 14px; padding: 18px; width: 100%; max-width: 720px; max-height: 88vh; overflow-y: auto; }
+    .modal-box h3 { margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-box h3 .x { cursor: pointer; font-size: 22px; color: var(--text2); border: none; background: none; }
+    .modal-box textarea, .modal-box input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; margin: 6px 0; font-family: inherit; }
+    .modal-box .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+
+    .chat-line { padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; background: #f0f4f8; font-size: 13px; }
+    .chat-line.owner { background: #e3f2fd; }
+    .chat-line .who { font-weight: 600; font-size: 12px; color: var(--text2); }
+    .chat-line .when { float: right; font-size: 11px; color: var(--text2); }
+
+    .info-row { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+    .info-row .k { width: 130px; color: var(--text2); flex-shrink: 0; }
+    .info-row .v { flex: 1; word-break: break-word; }
+
+    .review-mini { padding: 8px; background: #f8f9fb; border-radius: 8px; margin-bottom: 6px; font-size: 12px; }
+    .review-mini.hidden { opacity: .5; text-decoration: line-through; }
+
+    .muted { color: var(--text2); font-size: 13px; padding: 16px; text-align: center; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1a1a2e; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px; z-index: 300; opacity: 0; transition: opacity .3s; pointer-events: none; }
+    .toast.show { opacity: 1; }
   </style>
 </head>
 <body>
+
 <header>
-  <strong>🛡️ RideMate Admin</strong>
-  <input id="token" type="password" placeholder="Введите админ-токен">
-  <button class="act ok" onclick="saveAndLoad()" style="margin:0; padding: 8px 16px;">Войти / Обновить</button>
+  <h1>🛡️ RideMate Admin</h1>
+  <input type="password" id="tokenInput" placeholder="Админ-токен">
+  <input type="text" id="operatorInput" placeholder="Ваше имя (в журнал)">
+  <button class="btn" onclick="login()">Войти</button>
+  <button class="btn sec" onclick="refreshCurrent()">🔄</button>
 </header>
 
-<div class="tabs">
-  <button id="t-stats" onclick="show('stats')">📊 Статистика</button>
-  <button id="t-users" onclick="show('users')">👥 Пользователи</button>
-  <button id="t-rides" onclick="show('rides')">🚗 Заявки</button>
-  <button id="t-reports" class="on" onclick="show('reports')">⚠️ Жалобы</button>
-  <button id="t-disputes" onclick="show('disputes')">⚖️ Споры</button>
-  <button id="t-support" onclick="show('support')">💬 Поддержка</button>
-</div>
+<div class="tabs" id="tabs"></div>
 
-<main id="content"><div class="loading">Введите токен и нажмите "Войти"</div></main>
+<main id="content"><p class="muted">Введите токен и нажмите «Войти»</p></main>
+
+<div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
+<div class="toast" id="toast"></div>
 
 <script>
-  const API = '/api/admin';
-  const tok = () => document.getElementById('token').value.trim() || localStorage.getItem('adminToken') || '';
+  'use strict';
+  let TOKEN = localStorage.getItem('adminToken') || '';
+  let OP = localStorage.getItem('adminOperator') || '';
+  let currentTab = 'stats';
+  let pages = {};   // { tabName: pageNumber }
 
-  function saveTok() {
-    localStorage.setItem('adminToken', tok());
-  }
+  document.getElementById('tokenInput').value = TOKEN;
+  document.getElementById('operatorInput').value = OP;
 
-  let tab = 'reports';
+  const TABS = [
+    { id: 'stats', label: '📊 Статистика' },
+    { id: 'users', label: '👥 Пользователи' },
+    { id: 'rides', label: '🚗 Заявки' },
+    { id: 'reports', label: '⚠️ Жалобы', badge: 'newReports' },
+    { id: 'disputes', label: '⚖️ Споры', badge: 'disputes' },
+    { id: 'support', label: '💬 Поддержка', badge: 'unansweredSupport' },
+    { id: 'reviews', label: '⭐ Отзывы' },
+    { id: 'vehicles', label: '🚙 Авто' },
+    { id: 'actions', label: '📋 Журнал' },
+    { id: 'broadcast', label: '📢 Рассылка' },
+  ];
 
-  function show(t) {
-    tab = t;
-    ['stats', 'users', 'rides', 'reports', 'disputes', 'support'].forEach(x =>
-            document.getElementById('t-' + x).classList.toggle('on', x === t)
-    );
-    saveAndLoad();
-  }
+  function esc(s) { if (s == null) return ''; return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.show = true; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 3000); }
+  function fmt(d) { return d ? new Date(d).toLocaleString('ru-RU', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—'; }
+  function fmtD(d) { return d ? new Date(d).toLocaleDateString('ru-RU') : '—'; }
 
-  function saveAndLoad() {
-    saveTok();
-    if (!tok()) {
-      alert('Введите токен!');
-      return;
-    }
-    loadAll();
-  }
-
-  async function apiGet(path) {
-    const r = await fetch(API + path, { headers: { 'X-Admin-Token': tok() } });
-    if (r.status === 403) {
-      document.getElementById('content').innerHTML = '<div class="card" style="color:red; text-align:center;"><h3>🚫 Неверный токен</h3><p>Проверьте значение app.admin.token в application.yml</p></div>';
-      throw new Error('403');
-    }
-    if (!r.ok) throw new Error(await r.text());
+  async function api(path, opts = {}) {
+    opts.headers = Object.assign({ 'X-Admin-Token': TOKEN, 'Content-Type': 'application/json' }, opts.headers || {});
+    const r = await fetch(path, opts);
+    if (r.status === 403) { toast('❌ Неверный токен'); throw new Error('forbidden'); }
+    if (!r.ok) { toast('❌ ' + (await r.text()).slice(0, 120)); throw new Error('http'); }
     return r.json();
   }
 
-  async function apiPost(path, params) {
-    const url = params ? API + path + '?' + new URLSearchParams(params) : API + path;
-    const r = await fetch(url, { method: 'POST', headers: { 'X-Admin-Token': tok() } });
-    if (!r.ok) {
-      alert('Ошибка: ' + await r.text());
-      return false;
-    }
-    return true;
+  function login() {
+    TOKEN = document.getElementById('tokenInput').value.trim();
+    OP = document.getElementById('operatorInput').value.trim();
+    localStorage.setItem('adminToken', TOKEN);
+    localStorage.setItem('adminOperator', OP);
+    refreshCurrent();
   }
 
-  async function loadAll() {
-    const content = document.getElementById('content');
-    content.innerHTML = '<div class="loading">Загрузка данных...</div>';
+  function renderTabs(badges) {
+    document.getElementById('tabs').innerHTML = TABS.map(t => {
+      const n = badges && badges[t.badge] ? badges[t.badge] : 0;
+      return `<div class="tab ${t.id === currentTab ? 'active' : ''}" onclick="switchTab('${t.id}')">
+            ${t.label}${n > 0 ? `<span class="cnt">${n}</span>` : ''}</div>`;
+    }).join('');
+  }
+
+  function switchTab(id) { currentTab = id; pages[id] = 0; refreshCurrent(); }
+  function refreshCurrent() { renderTabs(window._badges || {}); ({stats, users, rides, reports, disputes, support, reviews, vehicles, actions, broadcast})[currentTab](); }
+
+  function pager(key, page, totalPages, total) {
+    return `<div class="pager">
+        <button ${page <= 0 ? 'disabled' : ''} onclick="pages['${key}']=${page - 1};refreshCurrent()">←</button>
+        <span>стр. ${page + 1} из ${Math.max(1, totalPages)} · всего ${total}</span>
+        <button ${page >= totalPages - 1 ? 'disabled' : ''} onclick="pages['${key}']=${page + 1};refreshCurrent()">→</button>
+    </div>`;
+  }
+
+  function openModal(html) { document.getElementById('modalBox').innerHTML = html; document.getElementById('modal').classList.add('open'); }
+  function closeModal() { document.getElementById('modal').classList.remove('open'); }
+  document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+
+  // ==================== СТАТИСТИКА ====================
+  async function stats() {
+    const el = document.getElementById('content');
+    el.innerHTML = '<p class="muted">Загрузка…</p>';
     try {
-      if (tab === 'reports') await loadReports(content);
-      else if (tab === 'users') await loadUsers(content);
-      else if (tab === 'rides') await loadRides(content);
-      else if (tab === 'disputes') await loadDisputes(content);
-      else if (tab === 'support') await loadSupport(content);
-      else await loadStats(content);
-    } catch (e) {
-      if (e.message !== '403') {
-        content.innerHTML = `<div class="card" style="color:red">Ошибка загрузки: ${esc(e.message)}</div>`;
-      }
-    }
+      const s = await api('/api/admin/stats');
+      window._badges = s;
+      renderTabs(s);
+      const items = [
+        ['Пользователей', s.users, null], ['Новых за 7 дней', s.newUsers7d, null],
+        ['Активных', s.active, null], ['Ограниченных', s.restricted, 'warn'], ['Забаненных', s.banned, 'danger'],
+        ['Активных заявок', s.activeRides, null], ['С бронью', s.matchedRides, null],
+        ['Завершённых', s.completedRides, null], ['Заявок за сутки', s.rides24h, null],
+        ['Новых жалоб', s.newReports, 'danger'], ['Споров', s.disputes, 'purple'],
+        ['Обращений в поддержку', s.newSupport, 'warn'], ['Без ответа', s.unansweredSupport, 'danger'],
+        ['Проверенных авто', s.verifiedVehicles, null],
+      ];
+      el.innerHTML = '<div class="cards">' + items.map(([l, v, c]) =>
+                      `<div class="stat"><b style="${c ? 'color:var(--' + c + ')' : ''}">${v}</b><span>${l}</span></div>`).join('') + '</div>' +
+              '<p class="muted">Кликните на вкладку для работы с разделом. Красные счётчики — есть нерешённые задачи.</p>';
+    } catch (e) { el.innerHTML = '<p class="muted">Ошибка загрузки (см. токен)</p>'; }
   }
 
-  // ===== СТАТИСТИКА =====
-  async function loadStats(content) {
-    const s = await apiGet('/stats');
-    content.innerHTML = `
-      <div class="stat">
-        <div>${s.users}<span>Всего пользователей</span></div>
-        <div style="color:var(--primary)">${s.activeRides}<span>Активных заявок</span></div>
-        <div style="color:var(--success)">${s.completedRides}<span>Завершённых поездок</span></div>
-        <div style="color:var(--warn)">${s.restricted}<span>Ограниченных</span></div>
-        <div style="color:var(--danger)">${s.banned}<span>Забаненных</span></div>
-        <div style="color:var(--danger)">${s.newReports}<span>Новых жалоб</span></div>
-      </div>
-      <div class="card"><p class="muted">💡 Совет: Используйте остальные вкладки для управления конкретными сущностями. Данные обновляются при переключении вкладок.</p></div>`;
+  // ==================== ПОЛЬЗОВАТЕЛИ ====================
+  async function users() {
+    const el = document.getElementById('content');
+    const p = pages.users || 0;
+    const q = window._uq || '', st = window._ust || '';
+    el.innerHTML = `<div class="toolbar">
+        <input type="text" id="uq" placeholder="Имя, @username или telegramId" value="${esc(q)}">
+        <select id="ust"><option value="">Все статусы</option>
+            <option ${st==='ACTIVE'?'selected':''}>ACTIVE</option><option ${st==='RESTRICTED'?'selected':''}>RESTRICTED</option><option ${st==='BANNED'?'selected':''}>BANNED</option></select>
+        <button class="btn" onclick="window._uq=document.getElementById('uq').value;window._ust=document.getElementById('ust').value;pages.users=0;users()">Найти</button>
+    </div><div id="uTable"><p class="muted">Загрузка…</p></div>`;
+    try {
+      const r = await api(`/api/admin/users?page=${p}&size=20&q=${encodeURIComponent(q)}&status=${st}`);
+      document.getElementById('uTable').innerHTML = r.items.length === 0 ? '<p class="muted">Никого не найдено</p>' : `
+        <table><tr><th>ID</th><th>Telegram</th><th>Имя</th><th>Роль</th><th>Статус</th><th>⭐</th><th>Поездок</th><th>NoShow</th><th>Телефон</th><th>Рег.</th><th></th></tr>` +
+              r.items.map(u => `<tr>
+            <td class="mono">${u.id}</td><td class="mono">${u.telegramId}</td>
+            <td>${esc(u.name)}${u.username ? ' <span style="color:var(--text2)">@' + esc(u.username) + '</span>' : ''}</td>
+            <td>${u.role === 'DRIVER' ? '🚗' : u.role === 'PASSENGER' ? '🚶' : '—'}</td>
+            <td><span class="badge b-${u.status}">${u.status}</span></td>
+            <td>${u.rating ? u.rating.toFixed(1) : '—'}</td><td>${u.tripCount || 0}</td>
+            <td>${u.noShowCount || 0}</td>
+            <td>${u.phoneVerified ? '✅' : '—'}</td><td>${fmtD(u.createdAt)}</td>
+            <td class="nowrap">
+                <button class="btn sec" onclick="openProfile(${u.telegramId})">👁</button>
+                <button class="btn sec" onclick="openUserRides(${u.telegramId}, '${esc(u.name)}')">🚗</button>
+                ${u.status !== 'BANNED' ? `<button class="btn dan" onclick="setStatus(${u.id},${u.telegramId},'BANNED')">Бан</button>` : ''}
+                ${u.status !== 'RESTRICTED' ? `<button class="btn warn" onclick="setStatus(${u.id},${u.telegramId},'RESTRICTED')">Огран.</button>` : ''}
+                ${u.status !== 'ACTIVE' ? `<button class="btn ok" onclick="setStatus(${u.id},${u.telegramId},'ACTIVE')">Разбан</button>` : ''}
+            </td></tr>`).join('') + '</table>' + pager('users', r.page, r.totalPages, r.total);
+    } catch (e) {}
   }
 
-  // ===== ПОЛЬЗОВАТЕЛИ =====
-  async function loadUsers(content) {
-    content.innerHTML = `
-      <div class="filters">
-        <input id="uq" placeholder="🔍 Имя, @username или Telegram ID" oninput="usersDebounce()">
-        <select id="ustatus" onchange="loadUsersList()">
-          <option value="">Все статусы</option>
-          <option value="ACTIVE">Active</option>
-          <option value="RESTRICTED">Restricted</option>
-          <option value="BANNED">Banned</option>
-        </select>
-      </div>
-      <div id="userList"><div class="loading">Загрузка...</div></div>`;
-    loadUsersList();
+  async function setStatus(userId, tgId, status) {
+    let reason = '';
+    if (status !== 'ACTIVE') { reason = prompt('Причина (видит пользователь в уведомлении и в журнале):') || ''; if (!reason) return; }
+    await api(`/api/admin/users/${userId}/status?status=${status}&reason=${encodeURIComponent(reason)}&operator=${encodeURIComponent(OP)}`, { method: 'POST' });
+    toast('✅ Статус изменён: ' + status);
+    refreshCurrent();
   }
 
-  let uTimer = null;
-  function usersDebounce() {
-    clearTimeout(uTimer);
-    uTimer = setTimeout(loadUsersList, 400);
+  async function openProfile(tgId) {
+    openModal('<h3>Профиль <span class="x" onclick="closeModal()">✕</span></h3><p class="muted">Загрузка…</p>');
+    try {
+      const d = await api(`/api/admin/users/${tgId}/profile`);
+      const u = d.user;
+      document.getElementById('modalBox').innerHTML = `<h3>${esc(u.name)} <span style="font-size:12px;color:var(--text2)">tg ${u.telegramId}</span><span class="x" onclick="closeModal()">✕</span></h3>
+        <div class="info-row"><span class="k">Статус</span><span class="v"><span class="badge b-${u.status}">${u.status}</span>${u.banReason ? ' · ' + esc(u.banReason) : ''}</span></div>
+        <div class="info-row"><span class="k">Username</span><span class="v">${u.username ? '@' + esc(u.username) : '—'}</span></div>
+        <div class="info-row"><span class="k">Роль</span><span class="v">${u.role || 'не выбрана'}</span></div>
+        <div class="info-row"><span class="k">Рейтинг / поездок</span><span class="v">${u.rating ? u.rating.toFixed(1) : '—'} · ${u.tripCount || 0} (no-show: ${u.noShowCount || 0})</span></div>
+        <div class="info-row"><span class="k">Телефон</span><span class="v">${esc(u.phone || '—')} ${u.phoneVerified ? '✅' : '❌'}</span></div>
+        <div class="info-row"><span class="k">Авто</span><span class="v">${u.vehicleBrand ? esc(u.vehicleBrand + ' ' + (u.vehicleModel || '') + ', ' + (u.vehicleColor || '') + ' · ' + (u.vehicleSeats || '?') + ' мест') : '—'}</span></div>
+        <div class="info-row"><span class="k">О себе</span><span class="v">${esc(u.aboutMe || '—')}</span></div>
+        <div class="info-row"><span class="k">Регистрация</span><span class="v">${fmt(u.createdAt)}</span></div>
+        <h3 style="margin-top:14px;font-size:14px">Поездки (${d.rides.length})</h3>
+        ${ridesTable(d.rides)}
+        <h3 style="margin-top:14px;font-size:14px">Отзывы (${d.reviews.length})</h3>
+        ${d.reviews.length === 0 ? '<p class="muted">Нет</p>' : d.reviews.map(r => `<div class="review-mini ${r.hidden ? 'hidden' : ''}">${'⭐'.repeat(r.rating || 0)} от ${esc(r.author)}: ${esc(r.comment || '—')}${r.hidden ? ' [СКРЫТ]' : ''}</div>`).join('')}
+        <h3 style="margin-top:14px;font-size:14px">Жалобы (новые) (${d.reports.length})</h3>
+        ${d.reports.length === 0 ? '<p class="muted">Нет</p>' : d.reports.map(r => `<div class="review-mini">⚠️ ${esc(r.reason)}: ${esc(r.details || '')}</div>`).join('')}`;
+    } catch (e) {}
   }
 
-  async function loadUsersList() {
-    const q = document.getElementById('uq').value.trim();
-    const status = document.getElementById('ustatus').value;
-    let path = '/users?';
-    if (q) path += 'q=' + encodeURIComponent(q) + '&';
-    if (status) path += 'status=' + status;
-
-    document.getElementById('userList').innerHTML = '<div class="loading">Поиск...</div>';
-    const users = await apiGet(path);
-
-    document.getElementById('userList').innerHTML = users.length ? users.map(u => `
-      <div class="card">
-        <div class="row">
-          <div>
-            <strong>${esc(u.name)}</strong> ${u.username ? '<span class="muted">@' + esc(u.username) + '</span>' : ''}
-            <div class="muted" style="margin-top:4px;">TG ID: ${u.telegramId} · Телефон: ${u.phone || '—'} ${u.phoneVerified ? '✅' : '❌'}</div>
-          </div>
-          <span class="badge b-${u.status}">${u.status}</span>
-        </div>
-        <div class="details">
-          Роль: <b>${u.role || 'Не выбрана'}</b> · Рейтинг: ⭐ ${u.rating ?? '—'} · Поездок: ${u.tripCount ?? 0} · Срывов: <b style="color:${u.noShowCount > 0 ? 'red' : 'inherit'}">${u.noShowCount}</b><br>
-          ${u.vehicleBrand ? `Авто: ${esc(u.vehicleBrand)} ${esc(u.vehicleModel)} (${esc(u.vehicleColor)}), мест: ${u.vehicleSeats}` : 'Авто не добавлено'}
-        </div>
-        <div style="margin-top:10px;">
-          ${u.status === 'BANNED' || u.status === 'RESTRICTED'
-            ? `<button class="act ok" onclick="if(confirm('Разблокировать ${esc(u.name)}?')) userAction(${u.id},'unban')">Разблокировать</button>`
-            : `<button class="act ban" onclick="if(confirm('Забанить ${esc(u.name)}?')) userAction(${u.id},'ban')">Забанить</button>`}
-        </div>
-      </div>`).join('') : '<p class="muted" style="text-align:center; padding:20px;">Пользователи не найдены.</p>';
+  function ridesTable(rides) {
+    if (!rides.length) return '<p class="muted">Нет поездок</p>';
+    return `<table style="font-size:12px"><tr><th>#</th><th>Роль</th><th>Маршрут</th><th>Когда</th><th>Статус</th><th>Дата</th><th></th></tr>` +
+            rides.map(r => `<tr><td class="mono">${r.id}</td><td>${r.role === 'DRIVER' ? '🚗' : '🚶'}</td>
+        <td>${esc(r.fromAddr)} → ${esc(r.toAddr)}</td><td class="nowrap">${fmt(r.departureTime)}</td>
+        <td><span class="badge b-${r.status === 'COMPLETED' ? 'REVIEWED' : r.status === 'CANCELLED' || r.status === 'EXPIRED' ? 'BANNED' : 'ACTIVE'}">${r.status}</span></td>
+        <td class="nowrap">${fmtD(r.createdAt)}</td>
+        <td>${r.status === 'ACTIVE' || r.status === 'MATCHED' ? `<button class="btn dan" onclick="cancelRide(${r.id})">Отменить</button>` : ''}</td></tr>`).join('') + '</table>';
   }
 
-  async function userAction(id, action) {
-    if (await apiPost(`/users/${id}/${action}`)) loadUsersList();
+  async function openUserRides(tgId, name) {
+    openModal(`<h3>Поездки ${esc(name)} <span class="x" onclick="closeModal()">✕</span></h3><p class="muted">Загрузка…</p>`);
+    try {
+      const rides = await api(`/api/admin/users/${tgId}/rides`);
+      document.getElementById('modalBox').innerHTML = `<h3>Поездки ${esc(name)} (${rides.length}) <span class="x" onclick="closeModal()">✕</span></h3>${ridesTable(rides)}`;
+    } catch (e) {}
   }
 
-  // ===== ЗАЯВКИ (RIDES) =====
-  async function loadRides(content) {
-    content.innerHTML = `
-      <div class="filters">
-        <input id="rq" placeholder="🔍 ID заявки или Telegram ID владельца" oninput="ridesDebounce()">
-        <select id="rstatus" onchange="loadRidesList()">
-          <option value="">Все статусы</option>
-          <option value="ACTIVE">Active</option>
-          <option value="MATCHED">Matched</option>
-          <option value="COMPLETED">Completed</option>
-          <option value="CANCELLED">Cancelled</option>
-          <option value="EXPIRED">Expired</option>
-        </select>
-      </div>
-      <div id="rideList"><div class="loading">Загрузка...</div></div>`;
-    loadRidesList();
+  async function cancelRide(id) {
+    if (!confirm('Отменить заявку? Пользователь получит уведомление.')) return;
+    await api(`/api/admin/rides/${id}/cancel?operator=${encodeURIComponent(OP)}`, { method: 'POST' });
+    toast('✅ Заявка отменена'); closeModal(); refreshCurrent();
   }
 
-  let rTimer = null;
-  function ridesDebounce() {
-    clearTimeout(rTimer);
-    rTimer = setTimeout(loadRidesList, 400);
-  }
-
-  async function loadRidesList() {
-    // Заглушка, пока вы не добавите эндпоинт /api/admin/rides в бэкенд
-    document.getElementById('rideList').innerHTML = '<p class="muted" style="text-align:center; padding:20px;">Функция поиска заявок в разработке (требуется эндпоинт /api/admin/rides)</p>';
-  }
-
-  async function rideAction(id, action) {
-    if (await apiPost(`/rides/${id}/${action}`)) loadRidesList();
-  }
-
-  // ===== ЖАЛОБЫ =====
-  async function loadReports(content) {
-    content.innerHTML = `
-      <div class="filters">
-        <select id="rptStatus" onchange="loadReportsList()">
-          <option value="NEW">Только новые (NEW)</option>
-          <option value="">Все жалобы</option>
-          <option value="REVIEWED">Рассмотренные (REVIEWED)</option>
-          <option value="DISMISSED">Отклоненные (DISMISSED)</option>
-        </select>
-      </div>
-      <div id="reportList"><div class="loading">Загрузка...</div></div>`;
-    loadReportsList();
-  }
-
-  async function loadReportsList() {
-    const status = document.getElementById('rptStatus').value;
-    const path = status ? `/reports?status=${status}` : '/reports';
-    document.getElementById('reportList').innerHTML = '<div class="loading">Загрузка...</div>';
-    const reports = await apiGet(path);
-
-    if (reports.length === 0) {
-      document.getElementById('reportList').innerHTML = '<p class="muted" style="text-align:center; padding:20px;">Жалоб не найдено.</p>';
-      return;
-    }
-
-    document.getElementById('reportList').innerHTML = reports.map(r => `
-      <div class="card" style="${r.status === 'NEW' ? 'border-left: 4px solid var(--danger);' : ''}">
-        <div class="row">
-          <div>
-            <strong>${esc(r.reporter)}</strong> (TG: ${r.reporterTg})
-            <span class="muted">→</span>
-            <strong>${esc(r.reported)}</strong> (TG: ${r.reportedTg})
-          </div>
-          <span class="badge b-${r.status}">${r.status}</span>
-        </div>
-        <div class="details">
-          <b>Причина:</b> ${esc(r.reason)}<br>
-          ${r.details ? '<b>Детали:</b> ' + esc(r.details) + '<br>' : ''}
-          <b>Дата:</b> ${new Date(r.createdAt).toLocaleString()} · <b>Статус нарушителя:</b> <span class="badge b-${r.reportedStatus}">${r.reportedStatus}</span>
-        </div>
-        ${r.status === 'NEW' ? `
-        <div style="margin-top:10px;">
-          <button class="act dis" onclick="if(confirm('Отклонить жалобу?')) resolveReport(${r.id},'DISMISS')">Отклонить жалобу</button>
-          <button class="act ok" onclick="if(confirm('Снять ограничения?')) resolveReport(${r.id},'UNBAN')">Снять ограничения</button>
-          <button class="act ban" onclick="if(confirm('Забанить нарушителя?')) resolveReport(${r.id},'BAN')">Забанить</button>
-        </div>` : ''}
-      </div>`).join('');
+  // ==================== ЖАЛОБЫ ====================
+  async function reports() {
+    const el = document.getElementById('content');
+    const p = pages.reports || 0;
+    const st = window._rst || 'NEW';
+    el.innerHTML = `<div class="toolbar"><select id="rst">
+        <option ${st==='NEW'?'selected':''}>NEW</option><option ${st==='REVIEWED'?'selected':''}>REVIEWED</option><option ${st==='DISMISSED'?'selected':''}>DISMISSED</option>
+    </select><button class="btn" onclick="window._rst=document.getElementById('rst').value;pages.reports=0;reports()">ОК</button></div>
+    <div id="rTable"><p class="muted">Загрузка…</p></div>`;
+    try {
+      const r = await api(`/api/admin/reports?status=${st}&page=${p}&size=20`);
+      document.getElementById('rTable').innerHTML = r.items.length === 0 ? '<p class="muted">Пусто</p>' : `
+        <table><tr><th>#</th><th>От кого</th><th>На кого</th><th>Причина</th><th>Статус наруш.</th><th>Дата</th><th></th></tr>` +
+              r.items.map(x => `<tr><td class="mono">${x.id}</td>
+            <td>${esc(x.reporter)} <span class="mono" style="color:var(--text2)">${x.reporterTg}</span></td>
+            <td>${esc(x.reported)} <span class="mono" style="color:var(--text2)">${x.reportedTg}</span></td>
+            <td>${esc(x.reason)}<div style="color:var(--text2);font-size:12px">${esc(x.details || '')}${x.resolutionNote ? '<br>📝 ' + esc(x.resolutionNote) : ''}</div></td>
+            <td><span class="badge b-${x.reportedStatus}">${x.reportedStatus}</span></td>
+            <td class="nowrap">${fmt(x.createdAt)}</td>
+            <td class="nowrap">${st === 'NEW' ? `<button class="btn dan" onclick="resolveReport(${x.id},'BAN')">Бан</button>
+            <button class="btn warn" onclick="resolveReport(${x.id},'RESTRICT')">Огран.</button>
+            <button class="btn sec" onclick="resolveReport(${x.id},'DISMISS')">Отклонить</button>` : `<span style="color:var(--text2);font-size:12px">${fmt(x.resolvedAt)}</span>`}</td>
+        </tr>`).join('') + '</table>' + pager('reports', r.page, r.totalPages, r.total);
+    } catch (e) {}
   }
 
   async function resolveReport(id, decision) {
-    if (await apiPost(`/reports/${id}/resolve`, { decision })) loadReportsList();
+    const note = prompt('Комментарий модератора (в журнал и в историю жалобы):') || '';
+    await api(`/api/admin/reports/${id}/resolve?decision=${decision}&note=${encodeURIComponent(note)}&operator=${encodeURIComponent(OP)}`, { method: 'POST' });
+    toast('✅ Жалоба решена: ' + decision); refreshCurrent();
   }
 
-  // ===== СПОРЫ =====
-  async function loadDisputes(content) {
-    document.getElementById('content').innerHTML = '<div class="loading">Загрузка споров...</div>';
-    const disputes = await apiGet('/disputes');
-    if (disputes.length === 0) {
-      content.innerHTML = '<p class="muted" style="text-align:center; padding:20px;">Спорных поездок нет. Отличная работа!</p>';
-      return;
-    }
-    content.innerHTML = disputes.map(d => `
-      <div class="card" style="border-left: 4px solid var(--warn);">
-        <div class="row">
-          <div>
-            <strong>Матч #${d.matchId}</strong> · Заявка #${d.rideRequestId}
-            <div class="muted" style="margin-top:4px;">🕒 Выезд: ${d.departureTime && d.departureTime !== 'null' ? new Date(d.departureTime).toLocaleString() : 'Не указано'}</div>
-          </div>
-        </div>
-        <div class="details">
-          ${d.ownerIsDriver ? '🚗 <b>Водитель:</b> ' + d.owner + '<br>🚶 <b>Пассажир:</b> ' + d.responder : '🚶 <b>Пассажир:</b> ' + d.owner + '<br>🚗 <b>Водитель:</b> ' + d.responder}<br><br>
-          📝 Отчёт водителя: <b>${d.driverOutcome}</b> · Отчёт пассажира: <b>${d.passengerOutcome}</b>
-        </div>
-        <div style="margin-top:10px;">
-          <button class="act ok" onclick="if(confirm('Признать правоту водителя?')) resolveDispute(${d.matchId},'DRIVER')">✅ Прав водитель</button>
-          <button class="act warn" onclick="if(confirm('Признать правоту пассажира?')) resolveDispute(${d.matchId},'PASSENGER')">⚠️ Прав пассажир</button>
-          <button class="act dis" onclick="if(confirm('Закрыть спор без штрафов?')) resolveDispute(${d.matchId},'VOID')">⚪ Без штрафа (VOID)</button>
-        </div>
-      </div>`).join('');
+  // ==================== СПОРЫ ====================
+  async function disputes() {
+    const el = document.getElementById('content');
+    const p = pages.disputes || 0;
+    el.innerHTML = '<div id="dTable"><p class="muted">Загрузка…</p></div>';
+    try {
+      const r = await api(`/api/admin/disputes?page=${p}&size=20`);
+      document.getElementById('dTable').innerHTML = r.items.length === 0 ? '<p class="muted">Споров нет 🎉</p>' : `
+        <table><tr><th>Match</th><th>Маршрут</th><th>Водитель</th><th>Пассажир</th><th>Отчёт водителя</th><th>Отчёт пасс.</th><th>Когда</th><th></th></tr>` +
+              r.items.map(d => `<tr><td class="mono">#${d.matchId}<br><span style="color:var(--text2)">ride ${d.rideRequestId}</span></td>
+            <td>${esc(d.fromAddr)} → ${esc(d.toAddr)}</td>
+            <td>${esc(d.owner)} <span class="mono" style="color:var(--text2)">${d.ownerTg}</span></td>
+            <td>${esc(d.responder)} <span class="mono" style="color:var(--text2)">${d.responderTg}</span></td>
+            <td>${d.driverOutcome || '—'}</td><td>${d.passengerOutcome || '—'}</td>
+            <td class="nowrap">${fmt(d.departureTime)}</td>
+            <td class="nowrap"><button class="btn sec" onclick="openDisputeChat(${d.matchId})">💬 Чат</button>
+            <button class="btn" onclick="resolveDispute(${d.matchId},'DRIVER')">🚗 прав</button>
+            <button class="btn pur" onclick="resolveDispute(${d.matchId},'PASSENGER')">🚶 прав</button>
+            <button class="btn sec" onclick="resolveDispute(${d.matchId},'VOID')">без штрафа</button></td>
+        </tr>`).join('') + '</table>' + pager('disputes', r.page, r.totalPages, r.total);
+    } catch (e) {}
+  }
+
+  async function openDisputeChat(matchId) {
+    openModal('<h3>Переписка <span class="x" onclick="closeModal()">✕</span></h3><p class="muted">Загрузка…</p>');
+    try {
+      const msgs = await api(`/api/admin/disputes/${matchId}/messages`);
+      document.getElementById('modalBox').innerHTML = `<h3>Переписка матча #${matchId} (${msgs.length}) <span class="x" onclick="closeModal()">✕</span></h3>` +
+              (msgs.length === 0 ? '<p class="muted">Сообщений нет</p>' :
+                      msgs.map(m => `<div class="chat-line ${m.isOwner ? 'owner' : ''}"><span class="when">${fmt(m.createdAt)}</span><span class="who">${esc(m.sender)}:</span> ${esc(m.text)}</div>`).join('')) +
+              `<div class="actions"><button class="btn" onclick="resolveDispute(${matchId},'DRIVER')">🚗 прав водитель</button>
+        <button class="btn pur" onclick="resolveDispute(${matchId},'PASSENGER')">🚶 прав пассажир</button>
+        <button class="btn sec" onclick="resolveDispute(${matchId},'VOID')">⚖️ без штрафа</button></div>`;
+    } catch (e) {}
   }
 
   async function resolveDispute(id, decision) {
-    if (await apiPost(`/disputes/${id}/resolve`, { decision })) loadAll();
+    if (!confirm('Решить спор: ' + decision + '? Обе стороны получат уведомление.')) return;
+    await api(`/api/admin/disputes/${id}/resolve?decision=${decision}&operator=${encodeURIComponent(OP)}`, { method: 'POST' });
+    toast('✅ Спор решён'); closeModal(); refreshCurrent();
   }
 
-  // ===== ПОДДЕРЖКА =====
-  const TOPIC_LABELS = { PROBLEM: '🐛 Проблема', IDEA: '💡 Идея', QUESTION: '❓ Вопрос' };
+  // ==================== ПОДДЕРЖКА ====================
+  async function support() {
+    const el = document.getElementById('content');
+    const p = pages.support || 0;
+    const st = window._sst || 'NEW';
+    el.innerHTML = `<div class="toolbar"><select id="sst">
+        <option ${st==='NEW'?'selected':''}>NEW</option><option ${st==='RESOLVED'?'selected':''}>RESOLVED</option><option ${st==='ALL'?'selected':''}>ALL</option>
+    </select><button class="btn" onclick="window._sst=document.getElementById('sst').value;pages.support=0;support()">ОК</button></div>
+    <div id="sTable"><p class="muted">Загрузка…</p></div>`;
+    try {
+      const r = await api(`/api/admin/support?status=${st}&page=${p}&size=20`);
+      document.getElementById('sTable').innerHTML = r.items.length === 0 ? '<p class="muted">Пусто</p>' : `
+        <table><tr><th>#</th><th>Пользователь</th><th>Тема</th><th>Сообщение</th><th>Статус</th><th>Дата</th><th></th></tr>` +
+              r.items.map(x => `<tr><td class="mono">${x.id}</td>
+            <td>${esc(x.userName)} <span class="mono" style="color:var(--text2)">${x.userTg}</span></td>
+            <td>${esc(x.topic)}</td>
+            <td>${esc(x.message)}${x.adminReply ? '<div style="margin-top:4px;color:var(--primary)">↩️ ' + esc(x.adminReply) + '</div>' : ''}</td>
+            <td><span class="badge b-${x.status}">${x.status}</span></td>
+            <td class="nowrap">${fmt(x.createdAt)}</td>
+            <td class="nowrap"><button class="btn" onclick="openSupportReply(${x.id}, '${esc(x.userName)}', '${esc(x.topic)}')">✉️ Ответить</button></td>
+        </tr>`).join('') + '</table>' + pager('support', r.page, r.totalPages, r.total);
+    } catch (e) {}
+  }
 
-  async function loadSupport(content) {
-    document.getElementById('content').innerHTML = '<div class="loading">Загрузка обращений...</div>';
-    const r = await fetch('/api/support/admin/all', { headers: { 'X-Admin-Token': tok() } });
-    if (r.status === 403) {
-      content.innerHTML = '<div class="card" style="color:red; text-align:center;"><h3>🚫 Неверный токен</h3></div>';
-      return;
-    }
-    if (!r.ok) {
-      content.innerHTML = '<p class="muted" style="text-align:center;">Не удалось загрузить обращения.</p>';
-      return;
-    }
-    const items = await r.json();
+  function openSupportReply(id, user, topic) {
+    openModal(`<h3>Ответ ${esc(user)} · ${esc(topic)} <span class="x" onclick="closeModal()">✕</span></h3>
+    <textarea id="sReply" rows="6" placeholder="Текст ответа — придёт в чат бота пользователю"></textarea>
+    <label style="font-size:13px"><input type="checkbox" id="sClose" checked> Закрыть обращение</label>
+    <div class="actions"><button class="btn ok" onclick="sendSupportReply(${id})">📤 Отправить</button></div>`);
+  }
 
-    const fresh = items.filter(i => i.status === 'NEW').length;
-    if (items.length === 0) {
-      content.innerHTML = '<p class="muted" style="text-align:center; padding:20px;">Обращений в поддержку нет.</p>';
-      return;
-    }
+  async function sendSupportReply(id) {
+    const reply = document.getElementById('sReply').value.trim();
+    if (!reply) return toast('Пустой ответ');
+    const close = document.getElementById('sClose').checked;
+    await api(`/api/admin/support/${id}/reply?operator=${encodeURIComponent(OP)}`, { method: 'POST', body: JSON.stringify({ reply, close: String(close) }) });
+    toast('✅ Ответ отправлен и доставлен в бот'); closeModal(); refreshCurrent();
+  }
 
-    content.innerHTML = (fresh > 0 ? `<div class="card" style="background:#fff3e0; border-color:#ff6f00; margin-bottom:16px;"><strong>🔔 Новых обращений: ${fresh}</strong></div>` : '') +
-            items.map(item => `
-      <div class="card" style="${item.status === 'NEW' ? 'border-left: 4px solid var(--warn);' : 'opacity: 0.8;'}">
-        <div class="row">
-          <div>
-            <strong>${TOPIC_LABELS[item.topic] || esc(item.topic)}</strong>
-            <span class="muted"> · ${esc(item.userName || 'Аноним')} (TG: ${item.userTelegramId}) · ${new Date(item.createdAt).toLocaleString()}</span>
-          </div>
-          <span class="badge" style="background:${item.status === 'NEW' ? 'var(--warn)' : 'var(--success)'}">${item.status}</span>
+  // ==================== ЗАЯВКИ ====================
+  async function rides() {
+    const el = document.getElementById('content');
+    const p = pages.rides || 0;
+    const st = window._rist || '';
+    el.innerHTML = `<div class="toolbar"><select id="rist"><option value="">Все статусы</option>
+        ${['ACTIVE','MATCHED','COMPLETED','CANCELLED','EXPIRED'].map(s => `<option ${st===s?'selected':''}>${s}</option>`).join('')}
+    </select><button class="btn" onclick="window._rist=document.getElementById('rist').value;pages.rides=0;rides()">ОК</button></div>
+    <div id="riTable"><p class="muted">Загрузка…</p></div>`;
+    try {
+      const r = await api(`/api/admin/rides?status=${st}&page=${p}&size=20`);
+      document.getElementById('riTable').innerHTML = r.items.length === 0 ? '<p class="muted">Пусто</p>' : `
+        <table><tr><th>#</th><th>Владелец</th><th>Роль</th><th>Маршрут</th><th>Отправление</th><th>Статус</th><th>Мест</th><th>Цена</th><th></th></tr>` +
+              r.items.map(x => `<tr><td class="mono">${x.id}</td>
+            <td>${esc(x.ownerName)} <span class="mono" style="color:var(--text2)">${x.ownerTg}</span></td>
+            <td>${x.role === 'DRIVER' ? '🚗' : '🚶'}</td>
+            <td>${esc(x.fromAddr)} → ${esc(x.toAddr)}</td>
+            <td class="nowrap">${fmt(x.departureTime)}</td>
+            <td><span class="badge b-${x.status==='ACTIVE'||x.status==='MATCHED'?'ACTIVE':x.status==='COMPLETED'?'REVIEWED':'BANNED'}">${x.status}</span></td>
+            <td>${x.availableSeats ?? x.passengerCount ?? '—'}</td>
+            <td>${x.pricePerSeat || '—'}</td>
+            <td>${x.status==='ACTIVE'||x.status==='MATCHED' ? `<button class="btn dan" onclick="cancelRide(${x.id})">Отменить</button>` : ''}</td>
+        </tr>`).join('') + '</table>' + pager('rides', r.page, r.totalPages, r.total);
+    } catch (e) {}
+  }
+
+  // ==================== ОТЗЫВЫ ====================
+  async function reviews() {
+    const el = document.getElementById('content');
+    const p = pages.reviews || 0;
+    el.innerHTML = '<div id="rvTable"><p class="muted">Загрузка…</p></div>';
+    try {
+      const r = await api(`/api/admin/reviews?page=${p}&size=20`);
+      document.getElementById('rvTable').innerHTML = r.items.length === 0 ? '<p class="muted">Пусто</p>' : `
+        <table><tr><th>#</th><th>Автор</th><th>О ком</th><th>Оценка</th><th>Комментарий</th><th>Дата</th><th>Видим</th><th></th></tr>` +
+              r.items.map(x => `<tr><td class="mono">${x.id}</td>
+            <td>${esc(x.author)}</td><td>${esc(x.reviewed)}</td>
+            <td>${'⭐'.repeat(x.rating || 0)}</td>
+            <td>${esc(x.comment || '—')}${x.hidden && x.hiddenReason ? '<div style="color:var(--danger);font-size:12px">Причина: ' + esc(x.hiddenReason) + '</div>' : ''}</td>
+            <td class="nowrap">${fmtD(x.createdAt)}</td>
+            <td><span class="badge b-${x.hidden ? 'hidden' : 'shown'}">${x.hidden ? 'скрыт' : 'виден'}</span></td>
+            <td class="nowrap">${x.hidden
+                      ? `<button class="btn ok" onclick="unhideReview(${x.id})">Вернуть</button>`
+                      : `<button class="btn dan" onclick="hideReview(${x.id})">Скрыть</button>`}</td>
+        </tr>`).join('') + '</table>' + pager('reviews', r.page, r.totalPages, r.total);
+    } catch (e) {}
+  }
+
+  async function hideReview(id) {
+    const reason = prompt('Причина скрытия (например: оскорбление, спам):') || 'нарушение правил';
+    await api(`/api/admin/reviews/${id}/hide?reason=${encodeURIComponent(reason)}&operator=${encodeURIComponent(OP)}`, { method: 'POST' });
+    toast('✅ Отзыв скрыт'); refreshCurrent();
+  }
+  async function unhideReview(id) {
+    await api(`/api/admin/reviews/${id}/unhide?operator=${encodeURIComponent(OP)}`, { method: 'POST' });
+    toast('✅ Отзыв виден'); refreshCurrent();
+  }
+
+  // ==================== АВТО ====================
+  async function vehicles() {
+    const el = document.getElementById('content');
+    const p = pages.vehicles || 0;
+    el.innerHTML = '<div id="vTable"><p class="muted">Загрузка…</p></div>';
+    try {
+      const r = await api(`/api/admin/vehicles?page=${p}&size=20`);
+      document.getElementById('vTable').innerHTML = r.items.length === 0 ? '<p class="muted">Пусто</p>' : `
+        <table><tr><th>#</th><th>Владелец</th><th>Авто</th><th>Цвет</th><th>Мест</th><th>Гос. номер</th><th>Вериф.</th><th></th></tr>` +
+              r.items.map(x => `<tr><td class="mono">${x.id}</td>
+            <td>${esc(x.owner)} <span class="mono" style="color:var(--text2)">${x.ownerTg}</span></td>
+            <td>${esc(x.brand)} ${esc(x.model)}</td><td>${esc(x.color || '—')}</td><td>${x.seats}</td>
+            <td class="mono">${esc(x.plateNumber || '—')}</td>
+            <td><span class="badge b-${x.verified ? 'verified' : 'notverified'}">${x.verified ? '✅ проверено' : 'не проверено'}</span></td>
+            <td class="nowrap">${x.verified
+                      ? `<button class="btn sec" onclick="verifyVehicle(${x.id},false)">Снять</button>`
+                      : `<button class="btn ok" onclick="verifyVehicle(${x.id},true)">✅ Подтвердить</button>`}</td>
+        </tr>`).join('') + '</table>' + pager('vehicles', r.page, r.totalPages, r.total);
+    } catch (e) {}
+  }
+
+  async function verifyVehicle(id, value) {
+    await api(`/api/admin/vehicles/${id}/verify?value=${value}&operator=${encodeURIComponent(OP)}`, { method: 'POST' });
+    toast(value ? '✅ Авто подтверждено, водителю отправлено уведомление' : 'Снята отметка'); refreshCurrent();
+  }
+
+  // ==================== ЖУРНАЛ ====================
+  async function actions() {
+    const el = document.getElementById('content');
+    const p = pages.actions || 0;
+    el.innerHTML = '<div id="aTable"><p class="muted">Загрузка…</p></div>';
+    try {
+      const r = await api(`/api/admin/actions?page=${p}&size=50`);
+      document.getElementById('aTable').innerHTML = r.items.length === 0 ? '<p class="muted">Пусто</p>' : `
+        <table><tr><th>Время</th><th>Модератор</th><th>Токен</th><th>Действие</th><th>Объект</th><th>ID</th><th>Детали</th></tr>` +
+              r.items.map(x => `<tr><td class="nowrap">${fmt(x.createdAt)}</td>
+            <td>${esc(x.operator || '—')}</td><td class="mono">${esc(x.adminRef || '')}</td>
+            <td><b>${esc(x.action)}</b></td><td>${esc(x.targetType || '')}</td><td class="mono">${x.targetId ?? ''}</td>
+            <td style="font-size:12px">${esc(x.details || '')}</td></tr>`).join('') + '</table>' + pager('actions', r.page, r.totalPages, r.total);
+    } catch (e) {}
+  }
+
+  // ==================== РАССЫЛКА ====================
+  async function broadcast() {
+    document.getElementById('content').innerHTML = `
+    <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;max-width:640px">
+        <h3 style="margin-bottom:10px">📢 Рассылка через бота</h3>
+        <div class="toolbar">
+            <select id="bcSeg"><option value="ALL">Все активные</option><option value="DRIVER">Только водители</option><option value="PASSENGER">Только пассажиры</option></select>
         </div>
-        <div style="margin-top:8px; white-space: pre-wrap; background: #f9f9f9; padding: 10px; border-radius: 6px; font-size: 14px;">${esc(item.message)}</div>
-        ${item.status === 'NEW'
-                    ? `<div style="margin-top:10px;"><button class="act ok" onclick="if(confirm('Отметить как решённое?')) resolveSupport(${item.id})">✅ Отметить решённым</button></div>`
-                    : '<div style="color:var(--success); font-size:12px; margin-top:8px; font-weight:600;">✓ Решено</div>'}
-      </div>`).join('');
+        <textarea id="bcText" rows="5" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;font-family:inherit" placeholder="Текст сообщения. Поддерживается HTML: <b>жирный</b>. Кнопка «Открыть RideMate» добавится автоматически."></textarea>
+        <p style="color:var(--warn);font-size:12px;margin:8px 0">⚠️ Максимум 1000 получателей за раз, доставка фоновая (~40 мс на сообщение). Не рассылайте часто — лимит Telegram 30 msg/сек.</p>
+        <button class="btn" onclick="sendBroadcast()">Отправить</button>
+    </div>`;
   }
 
-  async function resolveSupport(id) {
-    const r = await fetch(`/api/support/admin/${id}/resolve`, {
-      method: 'PUT', headers: { 'X-Admin-Token': tok() }
-    });
-    if (!r.ok) alert('Ошибка: ' + await r.text());
-    else loadSupport(document.getElementById('content'));
+  async function sendBroadcast() {
+    const text = document.getElementById('bcText').value.trim();
+    if (!text) return toast('Пустой текст');
+    if (!confirm('Отправить рассылку сегменту ' + document.getElementById('bcSeg').value + '?')) return;
+    const r = await api(`/api/admin/broadcast?operator=${encodeURIComponent(OP)}`, { method: 'POST', body: JSON.stringify({ text, segment: document.getElementById('bcSeg').value }) });
+    toast('✅ Рассылка запущена для ' + r.started + ' получателей (в фоне)');
   }
 
-  // ===== УТИЛИТЫ =====
-  function esc(s) {
-    if (s === null || s === undefined) return '';
-    return s.toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
-  }
-
-  // Автозагрузка, если токен уже есть в localStorage
-  if (tok()) {
-    document.getElementById('token').value = tok();
-    loadAll();
-  }
+  // ==================== СТАРТ ====================
+  if (TOKEN) refreshCurrent();
 </script>
 </body>
 </html>

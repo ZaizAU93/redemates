@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface MatchRepository extends JpaRepository<Match, Long> {
     boolean existsByRideRequestIdAndResponderId(Long rideRequestId, Long responderId);
@@ -26,4 +28,6 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
     List<Match> findByStatusInAndRideRequestDepartureTimeBefore(
             List<MatchStatus> statuses, LocalDateTime time);
+
+    Page<Match> findByStatus(MatchStatus status, Pageable pageable);
 }

@@ -136,18 +136,22 @@ public class ReviewService {
      * Отзывы о человеке — для блока отзывов в «Деталях заявки».
      * Возвращает имя автора, оценку, комментарий и дату каждого отзыва.
      */
+    /**
+     * ПУБЛИЧНО: отзывы О человеке (которые ему поставили другие).
+     * Скрытые модератором отзывы не отдаём.
+     */
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getReviewsAbout(Long reviewedTelegramId) {
         User reviewed = userRepository.findByTelegramId(reviewedTelegramId)
                 .orElseThrow(() -> new RuntimeException("Пользователь не найден"));
-        return reviewRepository.findByReviewedOrderByCreatedAtDesc(reviewed)
+        return reviewRepository.findByReviewedAndHiddenFalseOrderByCreatedAtDesc(reviewed)
                 .stream()
                 .map(r -> {
                     Map<String, Object> dto = new LinkedHashMap<>();
                     User author = r.getReviewer();
                     dto.put("authorName", author != null && author.getFirstName() != null
-                            ? author.getFirstName()
-                            : "Пользователь");
+                            ? author.getFirstName() : "Пользователь");
+                    dto.put("authorPhotoUrl", author != null ? author.getPhotoUrl() : null);
                     dto.put("rating", r.getRating());
                     dto.put("comment", r.getComment());
                     dto.put("createdAt", r.getCreatedAt());

@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 public interface ReportRepository extends JpaRepository<Report, Long> {
 
@@ -18,4 +20,7 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     @Query("select count(distinct r.reporter.id) from Report r " +
             "where r.reported.id = :userId and r.status <> com.example.RideMate.entity.ReportStatus.DISMISSED")
     long countDistinctReporters(@Param("userId") Long userId);
+
+    Page<Report> findByStatus(ReportStatus status, Pageable pageable);
+    Page<Report> findByStatusOrderByCreatedAtDesc(ReportStatus status, Pageable pageable);
 }

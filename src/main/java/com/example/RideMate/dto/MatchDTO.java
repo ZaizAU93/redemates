@@ -12,12 +12,14 @@ public record MatchDTO(
         Long responderTelegramId,
         Double responderRating,
         Integer responderTripCount,
+        String responderPhotoUrl,
 
         // Данные владельца заявки
         String ownerName,
         Long ownerTelegramId,
         Double ownerRating,
         Integer ownerTripCount,
+        String ownerPhotoUrl,
 
         // Детали маршрута
         double fromLat,

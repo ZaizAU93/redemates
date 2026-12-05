@@ -762,11 +762,227 @@
 
         /* Скрываем главный header на экранах, у которых своя шапка */
         .app-container.hide-header .header { display: none; }
+
+        /* Аватары: контейнер круглый и обрезает, картинка лежит поверх буквы */
+        .avatar, .review-avatar, .response-avatar, #profileAvatar, #peerAvatar {
+            position: relative;
+            overflow: hidden;
+        }
+        .avatar-img {
+            position: absolute;
+            inset: 0;
+            background-size: cover;
+            background-position: center;
+            border-radius: inherit;
+        }
+
+        .btn-lg {
+            border: none;
+            border-radius: 12px;
+            background: #4CAF50;
+            color: white;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .btn-lg:hover {
+            opacity: 0.9;
+        }
+
+        .profile-modal-content {
+            max-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .profile-header {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .profile-avatar-large {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 32px;
+            font-weight: 600;
+            flex-shrink: 0;
+            background-size: cover;
+            background-position: center;
+        }
+
+        .profile-info h3 {
+            margin: 0 0 4px 0;
+            font-size: 20px;
+        }
+
+        .profile-info .username {
+            margin: 0 0 8px 0;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        .profile-stats {
+            display: flex;
+            gap: 12px;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        .profile-section {
+            margin-bottom: 20px;
+        }
+
+        .profile-section h4 {
+            margin: 0 0 8px 0;
+            font-size: 16px;
+            color: var(--text-primary);
+        }
+
+        .profile-section p {
+            margin: 0;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .profile-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 20px;
+        }
+
+        .profile-actions .btn {
+            flex: 1;
+        }
+
+        .review-card {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 8px;
+        }
+
+        .review-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .review-author {
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .review-rating {
+            font-size: 14px;
+        }
+
+        .review-comment {
+            font-size: 13px;
+            color: var(--text-primary);
+            margin: 4px 0;
+        }
+
+        .review-date {
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 0;
+            right: 0;
+            background: none;
+            border: none;
+            font-size: 24px;
+            cursor: pointer;
+            color: var(--text-secondary);
+        }
+
+        /* Меню при клике на логотип */
+        .logo {
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        .logo:hover {
+            opacity: 0.8;
+        }
+
+        .menu-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .menu-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .menu-item:hover {
+            background: #f0f4f8;
+        }
+
+        .menu-icon {
+            font-size: 20px;
+            width: 24px;
+            text-align: center;
+        }
+
+        .menu-text {
+            font-size: 15px;
+            color: var(--text-primary);
+        }
+
+        .menu-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .menu-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .menu-item:hover {
+            background: #f0f4f8;
+        }
+
+        .menu-icon {
+            font-size: 20px;
+            width: 24px;
+            text-align: center;
+        }
+
+        .menu-text {
+            font-size: 15px;
+            color: var(--text-primary);
+        }
     </style>
 </head>
 <body>
 
-<div id="splashScreen" style="position:fixed;inset:0;background:linear-gradient(135deg,#0088cc,#005f99);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;transition:opacity .6s;">
+<div id="splashScreen" style="position:fixed;inset:0;background:linear-gradient(135deg,#0088cc,#005f99);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;transition:opacity .6s; " >
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="512" height="512">
         <defs>
             <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -834,7 +1050,7 @@
 <div class="app-container">
     <div class="header">
         <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <svg width="32" height="32" viewBox="0 0 120 120" style="flex-shrink:0;">
+            <svg width="32" height="32" viewBox="0 0 120 120"  onclick="openMenuModal()" style="flex-shrink:0;">
                 <defs>
                     <linearGradient id="bgH" x1="0%" y1="0%" x2="100%" y2="100%">
                         <stop offset="0%" stop-color="#0088cc"/><stop offset="100%" stop-color="#005f99"/>
@@ -1417,30 +1633,6 @@
 
 
 
-<div id="supportModal" class="modal">
-    <div class="modal-content">
-        <div class="modal-header">
-            <h3>Обратная связь</h3>
-            <button onclick="closeSupportModal()" class="close-btn">✕</button>
-        </div>
-        <div class="field">
-            <label>Тема</label>
-            <select id="supportTopic">
-                <option value="PROBLEM">🐛 Что-то сломалось</option>
-                <option value="IDEA">💡 Идея / предложение</option>
-                <option value="QUESTION">❓ Вопрос</option>
-            </select>
-        </div>
-        <div class="field">
-            <label>Сообщение</label>
-            <textarea id="supportMessage" rows="4" placeholder="Опишите подробно…"></textarea>
-        </div>
-        <button class="btn" onclick="sendSupport()">Отправить</button>
-        <div id="supportMyList" style="margin-top:12px;"></div>
-    </div>
-</div>
-
-
 
 <!-- ===== Экран «Отклики на заявку» ===== -->
 
@@ -1474,6 +1666,179 @@
         <button class="modal-close" onclick="closeMapHelpModal()">×</button>
         <h3 style="margin-bottom:12px;">🗺️ Как пользоваться картой</h3>
         <div id="mapHelpContent"></div>
+    </div>
+</div>
+
+<!-- Модалка смены роли -->
+<div id="changeRoleModal" class="modal">
+    <div class="modal-content" style="max-width: 400px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+            <h3 style="margin: 0;">Сменить роль</h3>
+            <button onclick="closeChangeRoleModal()" style="background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-secondary);">✕</button>
+        </div>
+        <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 20px;">
+            Выберите, кем вы хотите быть в приложении:
+        </p>
+        <div style="display: flex; gap: 12px;">
+            <button class="btn btn-lg" style="flex: 1; padding: 16px; font-size: 16px;" onclick="selectRoleFromModal('PASSENGER')">
+                🚶 Пассажир
+            </button>
+            <button class="btn btn-lg" style="flex: 1; padding: 16px; font-size: 16px; background: #2196F3;" onclick="selectRoleFromModal('DRIVER')">
+                🚗 Водитель
+            </button>
+        </div>
+    </div>
+</div>
+
+
+<!-- Универсальная модалка меню с навигацией -->
+<div id="menuModal" class="modal">
+    <div class="modal-content" style="max-width: 500px; max-height: 80vh; overflow-y: auto;">
+        <!-- Шапка с крестиком -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <button id="menuBackBtn" class="hidden" onclick="showMenuMain()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: var(--primary); padding: 4px 8px;">← Назад</button>
+            <div style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                <svg width="28" height="28" viewBox="0 0 120 120" style="flex-shrink: 0;">
+                    <defs>
+                        <linearGradient id="bgM" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#0088cc"/><stop offset="100%" stop-color="#005f99"/>
+                        </linearGradient>
+                        <linearGradient id="roadM" x1="0%" y1="0%" x2="100%" y2="0%">
+                            <stop offset="0%" stop-color="#4CAF50"/><stop offset="100%" stop-color="#00E5FF"/>
+                        </linearGradient>
+                    </defs>
+                    <circle cx="60" cy="60" r="60" fill="url(#bgM)"/>
+                    <text x="60" y="64" font-family="Arial Black, Arial, sans-serif" font-size="44"
+                          font-weight="900" fill="#FFFFFF" text-anchor="middle" letter-spacing="-2">RM</text>
+                    <path d="M 26 89 Q 50 78 65 84 T 88 82" stroke="url(#roadM)" stroke-width="5"
+                          fill="none" stroke-linecap="round"/>
+                    <circle cx="26" cy="89" r="4.5" fill="#FFFFFF"/>
+                    <path d="M 88 60 C 82 60 79 64 79 68 C 79 74 88 80 88 80 C 88 80 97 74 97 68 C 97 64 94 60 88 60 Z"
+                          fill="#FF6B6B" stroke="#FFFFFF" stroke-width="2"/>
+                </svg>
+                <h3 id="menuTitle" style="margin: 0; font-size: 20px;">RideMate</h3>
+            </div>
+            <button onclick="closeMenuModal()" style="background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text-secondary);">✕</button>
+        </div>
+
+        <!-- Главное меню -->
+        <div id="menuMain">
+            <div class="menu-list">
+                <div class="menu-item" onclick="showMenuPage('about')">
+                    <span class="menu-icon">ℹ️</span>
+                    <span class="menu-text">О нас</span>
+                </div>
+                <div class="menu-item" onclick="showMenuPage('howItWorks')">
+                    <span class="menu-icon">🚗</span>
+                    <span class="menu-text">Как работает приложение</span>
+                </div>
+                <div class="menu-item" onclick="showMenuPage('terms')">
+                    <span class="menu-icon">📄</span>
+                    <span class="menu-text">Условия использования</span>
+                </div>
+                <div class="menu-item" onclick="showMenuPage('support')">
+                    <span class="menu-icon">💬</span>
+                    <span class="menu-text">Связь с поддержкой</span>
+                </div>
+            </div>
+            <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); text-align: center; font-size: 12px; color: var(--text-secondary);">
+                RideMate v1.0 · Едем вместе
+            </div>
+        </div>
+
+        <!-- Страница "О нас" -->
+        <div id="menuPageAbout" class="hidden">
+            <div style="font-size: 14px; line-height: 1.6;">
+                <p style="margin-bottom: 12px;"><strong>RideMate</strong> — это сервис поиска попутчиков для совместных поездок.</p>
+                <p style="margin-bottom: 12px;">Мы помогаем людям находить попутчиков по пути, делить расходы на топливо и делать поездки комфортнее.</p>
+                <p style="margin-bottom: 12px;"><strong>Наши принципы:</strong></p>
+                <ul style="margin: 0; padding-left: 20px;">
+                    <li>Безопасность — проверка пользователей через Telegram</li>
+                    <li>Прозрачность — рейтинги и отзывы</li>
+                    <li>Удобство — гибкие настройки маршрута и времени</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Страница "Как работает" -->
+        <div id="menuPageHowItWorks" class="hidden">
+            <div style="font-size: 14px; line-height: 1.6;">
+                <div style="margin-bottom: 16px;">
+                    <strong style="color: var(--primary);">1. Выберите роль</strong>
+                    <p style="margin: 4px 0;">Водитель — если у вас есть машина и свободные места<br>Пассажир — если ищете попутчика</p>
+                </div>
+                <div style="margin-bottom: 16px;">
+                    <strong style="color: var(--primary);">2. Создайте заявку</strong>
+                    <p style="margin: 4px 0;">Укажите маршрут, время и количество мест/пассажиров</p>
+                </div>
+                <div style="margin-bottom: 16px;">
+                    <strong style="color: var(--primary);">3. Найдите попутчика</strong>
+                    <p style="margin: 4px 0;">Система покажет совместимые заявки. Откликнитесь на подходящую</p>
+                </div>
+                <div style="margin-bottom: 16px;">
+                    <strong style="color: var(--primary);">4. Подтвердите бронь</strong>
+                    <p style="margin: 4px 0;">Владелец заявки примет отклик, обе стороны подтвердят</p>
+                </div>
+                <div style="margin-bottom: 16px;">
+                    <strong style="color: var(--primary);">5. Поезжайте!</strong>
+                    <p style="margin: 4px 0;">Свяжитесь через чат, встретьтесь и оставьте отзыв после поездки</p>
+                </div>
+                <div style="background: #f0f4f8; padding: 12px; border-radius: 8px; margin-top: 16px;">
+                    <strong>💡 Подписка на маршрут</strong>
+                    <p style="margin: 4px 0;">Если нет подходящих заявок — подпишитесь на маршрут. Бот уведомит, когда кто-то поедет по вашему направлению.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Страница "Условия использования" -->
+        <div id="menuPageTerms" class="hidden">
+            <div style="font-size: 13px; line-height: 1.6;">
+                <h4 style="margin: 12px 0 8px;">1. Общие положения</h4>
+                <p style="margin: 0 0 12px;">Используя RideMate, вы соглашаетесь с настоящими условиями. Сервис предоставляет платформу для поиска попутчиков.</p>
+
+                <h4 style="margin: 12px 0 8px;">2. Безопасность</h4>
+                <ul style="margin: 0 0 12px; padding-left: 20px;">
+                    <li>Проверяйте рейтинг и отзывы перед поездкой</li>
+                    <li>Сообщайте близким о маршруте</li>
+                    <li>Используйте встроенный чат для связи</li>
+                </ul>
+
+                <h4 style="margin: 12px 0 8px;">3. Ответственность</h4>
+                <p style="margin: 0 0 12px;">Пользователи несут ответственность за свои действия. Сервис не является перевозчиком и не несёт ответственность за действия пользователей.</p>
+
+                <h4 style="margin: 12px 0 8px;">4. Запрещено</h4>
+                <ul style="margin: 0 0 12px; padding-left: 20px;">
+                    <li>Создавать фиктивные заявки</li>
+                    <li>Не приезжать на встречу без предупреждения</li>
+                    <li>Нарушать правила дорожного движения</li>
+                    <li>Использовать сервис в коммерческих целях без разрешения</li>
+                </ul>
+
+                <h4 style="margin: 12px 0 8px;">5. Блокировка</h4>
+                <p style="margin: 0 0 12px;">Аккаунт может быть заблокирован за нарушение условий, многочисленные жалобы или подозрительную активность.</p>
+
+                <h4 style="margin: 12px 0 8px;">6. Отзывы и рейтинги</h4>
+                <p style="margin: 0 0 12px;">После поездки обе стороны могут оставить отзыв. Модерация оставляет за собой право скрыть некорректные отзывы.</p>
+            </div>
+        </div>
+
+        <!-- Страница "Поддержка" -->
+        <div id="menuPageSupport" class="hidden">
+            <div style="margin-bottom: 12px;">
+                <label style="display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600;">Тема обращения:</label>
+                <select id="supportTopic" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;">
+                    <option value="PROBLEM">🐛 Что-то сломалось</option>
+                    <option value="IDEA">💡 Идея / предложение</option>
+                    <option value="QUESTION">❓ Вопрос</option>
+                </select>
+            </div>
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600;">Сообщение:</label>
+                <textarea id="supportMessage" rows="5" style="width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; resize: vertical;" placeholder="Опишите вашу проблему или предложение..."></textarea>
+            </div>
+            <button class="btn" style="width: 100%; padding: 12px;" onclick="sendSupportFromMenu()">Отправить</button>
+            <div id="supportMyList" style="margin-top: 20px;"></div>
+        </div>
     </div>
 </div>
 <script src="ride_mate_app.js"></script>

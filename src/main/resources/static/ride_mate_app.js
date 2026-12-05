@@ -125,6 +125,16 @@ function escapeHtml(text) {
         .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
 }
 
+// Аватар: фоновая картинка поверх буквы-фолбэка. Если фото нет или битое — видна буква.
+function avatarHtml(name, photoUrl) {
+    const initial = escapeHtml((name || '?').trim().charAt(0).toUpperCase());
+    // url() без кавычек безопасно только для этих символов; Telegram userpic им соответствует
+    if (photoUrl && /^[a-zA-Z0-9\-._~:/?#\[\]@!$&*+,;=%]+$/.test(photoUrl)) {
+        return `<span class="avatar-img" style="background-image:url(${photoUrl})"></span>${initial}`;
+    }
+    return initial;
+}
+
 function showMessage(message, title = 'Информация') {
     // В тест-режиме (браузер) tg.showPopup молча не работает → используем alert
     if (isTestMode || !window.Telegram?.WebApp?.showPopup) {
@@ -1002,7 +1012,13 @@ async function respondToRide(rideId, btn, match = null) {
             showNotifyBanner();
         }
     } else {
-        showMessage(await resp.text(), 'Ошибка');
+        const errText = await resp.text();
+        if (/не активна|закрыта|отменена|истекла/i.test(errText)) {
+            showToast('Заявка больше не доступна — список обновлён', 'warn');
+            loadNearbyRides();
+        } else {
+            showMessage(errText, 'Ошибка');
+        }
     }
 }
 
@@ -1348,16 +1364,43 @@ function renderMatchCardUnified(match) {
         chatBtn.onclick = () => { switchScreen('chatsScreen'); openChat(match.id, match.ownerName); };
         actions.appendChild(chatBtn);
 
+        // ℹ️ Детали чужой заявки (маршрут, время, профиль владельца)
+        const detailsBtn = document.createElement('button');
+        detailsBtn.className = 'btn btn-sm btn-secondary';
+        detailsBtn.textContent = 'ℹ️ Детали';
+        detailsBtn.onclick = () => openRideDetails(match.rideRequestId);
+        actions.appendChild(detailsBtn);
+
+        // ✅ Исход поездки — то, чего не хватало
+        const iAmDriver = currentUser.role === 'DRIVER';
+        const okBtn = document.createElement('button');
+        okBtn.className = 'btn btn-sm btn-secondary';
+        okBtn.textContent = '✅ Состоялась';
+        okBtn.onclick = () => reportOutcome(match.id, 'COMPLETED');
+        actions.appendChild(okBtn);
+
+        const noBtn = document.createElement('button');
+        noBtn.className = 'btn btn-sm btn-secondary';
+        noBtn.textContent = iAmDriver ? '⚠️ Пасс. не пришёл' : '⚠️ Вод. не выехал';
+        noBtn.onclick = () => reportOutcome(match.id, iAmDriver ? 'NO_SHOW_PASSENGER' : 'NO_SHOW_DRIVER');
+        actions.appendChild(noBtn);
+
         const cancelBtn = document.createElement('button');
         cancelBtn.className = 'btn btn-sm btn-secondary';
         cancelBtn.textContent = 'Отменить';
         cancelBtn.onclick = async () => {
-            if (confirm('Отменить поездку?')) {
+            if (confirm('Отменить бронь? Вторая сторона получит уведомление.')) {
                 await fetch(`/api/matches/${match.id}/cancel`, { method: 'PUT', headers: { 'X-Telegram-Init-Data': tgInitData } });
                 loadNowView();
             }
         };
         actions.appendChild(cancelBtn);
+
+        // Подсказка, что будет дальше
+        const hint = document.createElement('div');
+        hint.style.cssText = 'font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.4;';
+        hint.textContent = 'После поездки отметьте исход: оба участника подтверждают — и откроется возможность оставить отзыв.';
+        card.appendChild(hint);
     }
 
     return card;
@@ -1848,7 +1891,7 @@ function buildResponseCard(match, rideId) {
 
     card.innerHTML = `
         <div class="response-head">
-            <div class="response-avatar">${escapeHtml(initial)}</div>
+            <div class="response-avatar">${avatarHtml(match.responderName, match.responderPhotoUrl)}</div>
             <div class="response-name">${escapeHtml(match.responderName || 'Пользователь')}</div>
             <span class="match-status ${match.status.toLowerCase()}">${escapeHtml(translateMatchStatus(match.status))}</span>
         </div>
@@ -1931,7 +1974,7 @@ function buildResponseCard(match, rideId) {
 
 // Модалка профиля откликнувшегося
 function openPeerProfile(match) {
-    document.getElementById('peerAvatar').textContent = (match.responderName || '?').trim().charAt(0).toUpperCase();
+    document.getElementById('peerAvatar').innerHTML = avatarHtml(match.responderName, match.responderPhotoUrl);
     document.getElementById('peerName').textContent = match.responderName || 'Пользователь';
     document.getElementById('peerUsername').textContent = match.responderUsername ? `@${match.responderUsername}` : '';
     document.getElementById('peerRating').textContent = match.responderRating ? Number(match.responderRating).toFixed(1) : '—';
@@ -2102,7 +2145,7 @@ async function loadChats() {
         const timeStr = chat.lastMessageTime ? new Date(chat.lastMessageTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
         const initial = (chat.peerName || '?').trim().charAt(0).toUpperCase();
         item.innerHTML = `
-            <div class="avatar">${escapeHtml(initial)}</div>
+            <div class="avatar">${avatarHtml(chat.peerName, chat.peerPhotoUrl)}</div>
             <div class="chat-mid">
                 <div class="chat-name">${escapeHtml(chat.peerName)}</div>
                 <div class="chat-preview">${chat.lastMessageText ? escapeHtml(chat.lastMessageText) : 'Нет сообщений — напишите первым'}</div>
@@ -2527,10 +2570,14 @@ async function openProfileScreen() {
     // Заполняем данные
     document.getElementById('profileName').textContent = currentUser.firstName || 'Пользователь';
     document.getElementById('profileUsername').textContent = currentUser.username ? `@${currentUser.username}` : '';
-    document.getElementById('profileAvatar').textContent = (currentUser.firstName || '?')[0].toUpperCase();
+    document.getElementById('profileAvatar').innerHTML = avatarHtml(currentUser.firstName, currentUser.photoUrl);
     document.getElementById('profileStars').textContent = currentUser.rating ? currentUser.rating.toFixed(1) : '—';
     document.getElementById('profileTripCount').textContent = currentUser.tripCount || 0;
-    document.getElementById('profileRole').textContent = currentUser.role === 'DRIVER' ? 'Водитель' : 'Пассажир';
+    const roleEl = document.getElementById('profileRole');
+    roleEl.textContent = (currentUser.role === 'DRIVER' ? '🚗 Водитель' : '🚶 Пассажир') + ' (нажмите для смены)';
+    roleEl.style.cursor = 'pointer';
+    roleEl.style.color = 'var(--primary)';
+    roleEl.onclick = () => openChangeRoleModal();
 
     // О себе
     document.getElementById('aboutMeDisplay').textContent = currentUser.aboutMe || 'Не указано';
@@ -2643,17 +2690,20 @@ async function openProfileScreen() {
         await loadMatchNotifications();
         loadActiveRide();
         startMatchNotifications();
+        startNearbyRefresh();
         setTimeout(initMainMap, 100);
     } catch (e) {
         console.error('Fatal init error:', e);
         alert('Ошибка запуска: ' + e.message);
     } finally {
-        // ГАсим splash ВСЕГДА — даже при ошибке
-        const sp = document.getElementById('splashScreen');
-        if (sp) {
-            sp.style.opacity = '0';
-            setTimeout(() => sp.remove(), 600);
-        }
+        // Показываем splash 2 секунды, потом плавно гасим
+        setTimeout(() => {
+            const sp = document.getElementById('splashScreen');
+            if (sp) {
+                sp.style.opacity = '0';
+                setTimeout(() => sp.remove(), 600);
+            }
+        }, 1500);
     }
 })();
 
@@ -2697,6 +2747,7 @@ async function reverseGeocodeShort(lat, lon) {
     }
 }
 
+/*
 async function loadUserReviews(telegramId, container) {
     if (!telegramId || !container) return;
 
@@ -2742,6 +2793,27 @@ async function loadUserReviews(telegramId, container) {
         reviewsCache.set(telegramId, html);
     } catch (e) {
         container.innerHTML = '';
+    }
+} */
+
+// внутри openProfileScreen, блок загрузки отзывов
+async function loadRecentReviewsScreen(telegramId) {
+    const box = document.getElementById('recentReviewsScreen');
+    if (!box) return;
+    box.innerHTML = '<p class="muted" style="font-size:13px">Загрузка…</p>';
+    try {
+        const r = await fetch(`/api/reviews/about?telegramId=${telegramId}`, {
+            headers: { 'X-Telegram-Init-Data': tgInitData }
+        });
+        if (!r.ok) throw new Error('http');
+        const reviews = await r.json();
+        if (reviews.length === 0) {
+            box.innerHTML = '<p class="muted" style="font-size:13px">Отзывов пока нет</p>';
+            return;
+        }
+        box.innerHTML = reviews.slice(0, 3).map(renderReviewCard).join('');
+    } catch (e) {
+        box.innerHTML = '<p class="muted" style="font-size:13px">Не удалось загрузить отзывы</p>';
     }
 }
 
@@ -3129,6 +3201,7 @@ const TOPIC_LABELS = { PROBLEM: '🐛 Проблема', IDEA: '💡 Идея', 
 
 
 function openSupportModal() {
+    closeMenuModal();  // ← ЗАКРЫВАЕМ МЕНЮ ПЕРЕД ОТКРЫТИЕМ ПОДДЕРЖКИ
     document.getElementById('supportTopic').value = 'PROBLEM';
     document.getElementById('supportMessage').value = '';
     document.getElementById('supportModal').classList.add('active');
@@ -3619,27 +3692,30 @@ function drawRideMarkers(rides) {
             : `<button class="btn btn-sm" style="width:100%;" onclick="respondToRideFromMap(${ride.id})">Откликнуться</button>`;
 
         const popupContent = `
-            <div style="min-width:200px;">
-                <div style="font-weight:600;margin-bottom:8px;">
-                    ${ride.role === 'DRIVER' ? '🚗 Водитель' : '🚶 Пассажир'}
-                    ${alreadyResponded ? '<span style="color:#9E9E9E;font-size:12px;margin-left:6px;">(отклик отправлен)</span>' : ''}
-                </div>
-                <div style="font-size:13px;margin-bottom:4px;">
-                    <strong>Маршрут:</strong><br>
-                    ${ride.fromAddress && !ride.fromAddress.startsWith('Точка')
+    <div style="min-width:220px;">
+        <div style="font-weight:600;margin-bottom:8px;">
+            ${ride.role === 'DRIVER' ? '🚗 Водитель' : '🚶 Пассажир'}
+            ${alreadyResponded ? '<span style="color:#9E9E9E;font-size:12px;margin-left:6px;">(отклик отправлен)</span>' : ''}
+        </div>
+        <div style="font-size:13px;margin-bottom:4px;">
+            <strong>Маршрут:</strong><br>
+            ${ride.fromAddress && !ride.fromAddress.startsWith('Точка')
             ? ride.fromAddress
             : `${ride.fromLat.toFixed(4)}, ${ride.fromLon.toFixed(4)}`}
-                    ${ride.toAddress || `${ride.toLat.toFixed(4)}, ${ride.toLon.toFixed(4)}`}
-                </div>
-                <div style="font-size:13px;margin-bottom:4px;">
-                    <strong>Время:</strong> ${new Date(ride.departureTime).toLocaleString('ru-RU')}
-                </div>
-                <div style="font-size:13px;margin-bottom:12px;">
-                    <strong>Мест:</strong> ${ride.availableSeats || ride.passengerCount || '?'}
-                </div>
-                ${btnHtml}
-            </div>
-        `;
+            → ${ride.toAddress || `${ride.toLat.toFixed(4)}, ${ride.toLon.toFixed(4)}`}
+        </div>
+        <div style="font-size:13px;margin-bottom:4px;">
+            <strong>Время:</strong> ${new Date(ride.departureTime).toLocaleString('ru-RU')}
+        </div>
+        <div style="font-size:13px;margin-bottom:12px;">
+            <strong>Мест:</strong> ${ride.availableSeats || ride.passengerCount || '?'}
+        </div>
+        ${btnHtml}
+        <button class="btn btn-sm btn-secondary" style="width:100%;margin-top:6px;" onclick="openRideOwnerProfile(${ride.id})">
+            👤 Профиль
+        </button>
+    </div>
+`;
 
         marker.bindPopup(popupContent);
         rideMarkers.push(marker);
@@ -3763,7 +3839,7 @@ async function loadRecentReviewsScreen(telegramId) {
     if (!container) return;
 
     try {
-        const r = await fetch(`/api/reviews/user/${telegramId}`, { headers: { 'X-Telegram-Init-Data': tgInitData } });
+        const r = await fetch(`/api/reviews/about?telegramId=${telegramId}`, { headers: { 'X-Telegram-Init-Data': tgInitData } });
         if (!r.ok) {
             container.innerHTML = '<div class="review-empty">Не удалось загрузить отзывы</div>';
             return;
@@ -3797,7 +3873,7 @@ function renderReviewCard(rev) {
 
     return `
         <div class="review-card">
-            <div class="review-avatar">${escapeHtml(initial)}</div>
+            <div class="review-avatar">${avatarHtml(rev.authorName || rev.reviewerName, rev.authorPhotoUrl)}</div>
             <div class="review-content">
                 <div class="review-header">
                     <span class="review-author">${escapeHtml(rev.authorName || rev.reviewerName || 'Пользователь')}</span>
@@ -3817,7 +3893,7 @@ async function showAllReviews(telegramId) {
     list.innerHTML = '<div class="review-empty">Загружаем…</div>';
 
     try {
-        const r = await fetch(`/api/reviews/user/${telegramId}`, { headers: { 'X-Telegram-Init-Data': tgInitData } });
+        const r = await fetch(`/api/reviews/about?telegramId=${telegramId}`, { headers: { 'X-Telegram-Init-Data': tgInitData } });
         if (!r.ok) throw new Error();
         const reviews = await r.json();
         if (reviews.length === 0) {
@@ -3882,4 +3958,298 @@ function openMapHelpModal() {
         </div>
     `;
     document.getElementById('mapHelpModal')?.classList.add('active');
+}
+
+function openChangeRoleModal() {
+    document.getElementById('changeRoleModal').classList.add('active');
+}
+
+function closeChangeRoleModal() {
+    document.getElementById('changeRoleModal').classList.remove('active');
+}
+
+async function selectRoleFromModal(role) {
+    closeChangeRoleModal();
+    await selectRole(role);
+    // Обновляем профиль
+    openProfileScreen();
+}
+
+/*
+async function openRideOwnerProfile(rideId) {
+    mainMap.closePopup();
+    const resp = await fetch(`/api/rides/${rideId}`, {
+        headers: { 'X-Telegram-Init-Data': tgInitData }
+    });
+    if (!resp.ok) {
+        showMessage('Не удалось загрузить профиль', 'Ошибка');
+        return;
+    }
+    const d = await resp.json();
+
+    // Загружаем отзывы
+    let reviews = [];
+    let reviewsHtml = '<p class="muted">Загрузка отзывов...</p>';
+    try {
+        const r = await fetch(`/api/reviews/about?telegramId=${d.ownerTelegramId}`, {
+            headers: { 'X-Telegram-Init-Data': tgInitData }
+        });
+        if (r.ok) {
+            reviews = await r.json();
+            if (reviews.length === 0) {
+                reviewsHtml = '<p class="muted">Отзывов пока нет</p>';
+            } else {
+                reviewsHtml = reviews.slice(0, 3).map(rev => `
+                    <div class="review-card">
+                        <div class="review-header">
+                            <span class="review-author">${escapeHtml(rev.authorName || 'Пользователь')}</span>
+                            <span class="review-rating">${'⭐'.repeat(rev.rating || 0)}</span>
+                        </div>
+                        ${rev.comment ? `<div class="review-comment">${escapeHtml(rev.comment)}</div>` : ''}
+                        <div class="review-date">${new Date(rev.createdAt).toLocaleDateString('ru-RU')}</div>
+                    </div>
+                `).join('');
+                if (reviews.length > 3) {
+                    reviewsHtml += `<p class="muted" style="font-size:12px;margin-top:8px;">...и ещё ${reviews.length - 3} отзывов</p>`;
+                }
+            }
+        }
+    } catch (e) {
+        reviewsHtml = '<p class="muted">Не удалось загрузить отзывы</p>';
+    }
+
+    const avatarHtml = d.ownerPhotoUrl
+        ? `<div class="profile-avatar-large" style="background-image:url(${d.ownerPhotoUrl})"></div>`
+        : `<div class="profile-avatar-large">${(d.ownerName || '?')[0].toUpperCase()}</div>`;
+
+    const modalHtml = `
+        <div class="profile-modal-content">
+            <div class="profile-header">
+                ${avatarHtml}
+                <div class="profile-info">
+                    <h3>${escapeHtml(d.ownerName || 'Пользователь')}</h3>
+                    ${d.ownerUsername ? `<p class="username">@${escapeHtml(d.ownerUsername)}</p>` : ''}
+                    <div class="profile-stats">
+                        <span>⭐ ${d.ownerRating ? d.ownerRating.toFixed(1) : '—'}</span>
+                        <span>🚗 ${d.ownerTripCount || 0} поездок</span>
+                    </div>
+                </div>
+                <button class="close-btn" onclick="closeProfileModal()">✕</button>
+            </div>
+            
+            ${d.ownerAboutMe ? `
+            <div class="profile-section">
+                <h4>О себе</h4>
+                <p>${escapeHtml(d.ownerAboutMe)}</p>
+            </div>
+            ` : ''}
+            
+            <div class="profile-section">
+                <h4>Отзывы (${reviews.length})</h4>
+                ${reviewsHtml}
+            </div>
+            
+            <div class="profile-actions">
+                ${respondedRideIds.has(d.id)
+        ? '<button class="btn btn-secondary" disabled>✓ Отклик отправлен</button>'
+        : `<button class="btn" onclick="respondToRide(${d.id}); closeProfileModal();">Откликнуться</button>`
+    }
+                <button class="btn btn-secondary" onclick="reportUser(${d.ownerTelegramId})">Пожаловаться</button>
+            </div>
+        </div>
+    `;
+
+    openModal(modalHtml);
+} */
+async function openRideOwnerProfile(rideId) {
+    mainMap.closePopup();
+    const resp = await fetch(`/api/rides/${rideId}`, {
+        headers: { 'X-Telegram-Init-Data': tgInitData }
+    });
+    if (!resp.ok) { showMessage('Не удалось загрузить профиль', 'Ошибка'); return; }
+    const d = await resp.json();
+
+    // отзывы О владельце заявки
+    let reviews = [];
+    let reviewsHtml = '<p class="muted">Загрузка отзывов…</p>';
+    try {
+        const r = await fetch(`/api/reviews/about?telegramId=${d.ownerTelegramId}`, {
+            headers: { 'X-Telegram-Init-Data': tgInitData }
+        });
+        if (r.ok) {
+            reviews = await r.json();
+            reviewsHtml = reviews.length === 0
+                ? '<p class="muted">Отзывов пока нет</p>'
+                : reviews.slice(0, 3).map(rev => `
+                    <div class="review-card">
+                        <div class="review-header">
+                            <span class="review-author">${escapeHtml(rev.authorName || 'Пользователь')}</span>
+                            <span class="review-rating">${'⭐'.repeat(rev.rating || 0)}</span>
+                        </div>
+                        ${rev.comment ? `<div class="review-comment">${escapeHtml(rev.comment)}</div>` : ''}
+                        <div class="review-date">${new Date(rev.createdAt).toLocaleDateString('ru-RU')}</div>
+                    </div>`).join('')
+                + (reviews.length > 3
+                    ? `<p class="muted" style="font-size:12px;margin-top:8px">...и ещё ${reviews.length - 3}</p>`
+                    : '');
+        } else {
+            reviewsHtml = '<p class="muted">Не удалось загрузить отзывы</p>';
+        }
+    } catch (e) {
+        reviewsHtml = '<p class="muted">Не удалось загрузить отзывы</p>';
+    }
+
+    const avatarHtml = d.ownerPhotoUrl
+        ? `<div class="profile-avatar-large" style="background-image:url(${d.ownerPhotoUrl})"></div>`
+        : `<div class="profile-avatar-large">${(d.ownerName || '?')[0].toUpperCase()}</div>`;
+
+    openModal(`
+        <div class="profile-modal-content">
+            <div class="profile-header">
+                ${avatarHtml}
+                <div class="profile-info">
+                    <h3>${escapeHtml(d.ownerName || 'Пользователь')}</h3>
+                    ${d.ownerUsername ? `<p class="username">@${escapeHtml(d.ownerUsername)}</p>` : ''}
+                    <div class="profile-stats">
+                        <span>⭐ ${d.ownerRating ? d.ownerRating.toFixed(1) : '—'}</span>
+                        <span>🚗 ${d.ownerTripCount || 0} поездок</span>
+                    </div>
+                </div>
+                <button class="close-btn" onclick="closeModal()">✕</button>
+            </div>
+            ${d.ownerAboutMe ? `<div class="profile-section"><h4>О себе</h4><p>${escapeHtml(d.ownerAboutMe)}</p></div>` : ''}
+            <div class="profile-section"><h4>Отзывы (${reviews.length})</h4>${reviewsHtml}</div>
+            <div class="profile-actions">
+                ${respondedRideIds.has(d.id)
+        ? '<button class="btn btn-secondary" disabled>✓ Отклик отправлен</button>'
+        : `<button class="btn" onclick="respondToRide(${d.id}); closeModal();">Откликнуться</button>`}
+                <button class="btn btn-secondary" onclick="reportUser(${d.ownerTelegramId})">Пожаловаться</button>
+            </div>
+        </div>
+    `);
+}
+
+function closeProfileModal() {
+    closeModal();
+}
+
+function reportUser(telegramId) {
+    const reason = prompt('Причина жалобы:');
+    if (reason) {
+        fetch('/api/safety/report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': tgInitData },
+            body: JSON.stringify({ reportedTelegramId: telegramId, reason, details: '' })
+        }).then(() => showMessage('Жалоба отправлена'));
+    }
+}
+
+// ========== Меню при клике на логотип ==========
+// ========== Навигация внутри модалки меню ==========
+function openMenuModal() {
+    showMenuMain(); // Всегда начинаем с главного меню
+    document.getElementById('menuModal').classList.add('active');
+    // Загружаем обращения при открытии поддержки
+    if (typeof loadMySupport === 'function') loadMySupport();
+}
+
+function closeMenuModal() {
+    document.getElementById('menuModal').classList.remove('active');
+}
+
+function showMenuMain() {
+    // Скрываем все страницы
+    document.getElementById('menuMain').classList.remove('hidden');
+    document.getElementById('menuPageAbout').classList.add('hidden');
+    document.getElementById('menuPageHowItWorks').classList.add('hidden');
+    document.getElementById('menuPageTerms').classList.add('hidden');
+    document.getElementById('menuPageSupport').classList.add('hidden');
+    // Скрываем кнопку "Назад"
+    document.getElementById('menuBackBtn').classList.add('hidden');
+    // Заголовок
+    document.getElementById('menuTitle').textContent = ' RideMate';
+}
+
+function showMenuPage(page) {
+    // Скрываем главное меню
+    document.getElementById('menuMain').classList.add('hidden');
+    // Показываем кнопку "Назад"
+    document.getElementById('menuBackBtn').classList.remove('hidden');
+
+    // Показываем нужную страницу
+    switch(page) {
+        case 'about':
+            document.getElementById('menuPageAbout').classList.remove('hidden');
+            document.getElementById('menuTitle').textContent = 'О нас';
+            break;
+        case 'howItWorks':
+            document.getElementById('menuPageHowItWorks').classList.remove('hidden');
+            document.getElementById('menuTitle').textContent = 'Как работает';
+            break;
+        case 'terms':
+            document.getElementById('menuPageTerms').classList.remove('hidden');
+            document.getElementById('menuTitle').textContent = 'Условия использования';
+            break;
+        case 'support':
+            document.getElementById('menuPageSupport').classList.remove('hidden');
+            document.getElementById('menuTitle').textContent = 'Поддержка';
+            // Загружаем обращения
+            if (typeof loadMySupport === 'function') loadMySupport();
+            break;
+    }
+}
+
+function sendSupportFromMenu() {
+    const message = document.getElementById('supportMessage').value.trim();
+    if (!message) {
+        showMessage('Напишите текст обращения', 'Ошибка');
+        return;
+    }
+    fetch('/api/support', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': tgInitData },
+        body: JSON.stringify({ topic: document.getElementById('supportTopic').value, message })
+    })
+        .then(r => r.json())
+        .then(body => {
+            if (body.ok) {
+                document.getElementById('supportMessage').value = '';
+                showMessage('Отправлено! Мы обязательно прочтём.', 'Спасибо');
+                if (typeof loadMySupport === 'function') loadMySupport();
+            } else {
+                showMessage(body.message || 'Не удалось отправить', 'Ошибка');
+            }
+        })
+        .catch(() => showMessage('Сервер недоступен', 'Ошибка'));
+}
+
+function openModal(html) {
+    let modal = document.getElementById('genericModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'genericModal';
+        modal.className = 'modal';
+        modal.innerHTML = '<div class="modal-content" id="genericModalContent" style="max-width:500px;max-height:80vh;overflow-y:auto;"></div>';
+        modal.onclick = (e) => { if (e.target === modal) modal.classList.remove('active'); };
+        document.body.appendChild(modal);
+    }
+    document.getElementById('genericModalContent').innerHTML = html;
+    modal.classList.add('active');
+}
+
+function closeModal() {
+    const modal = document.getElementById('genericModal');
+    if (modal) modal.classList.remove('active');
+}
+
+let nearbyRefreshInterval = null;
+function startNearbyRefresh() {
+    if (nearbyRefreshInterval) clearInterval(nearbyRefreshInterval);
+    nearbyRefreshInterval = setInterval(() => {
+        const mapActive = document.getElementById('mapScreen')?.classList.contains('active');
+        if (!mapActive || !userLocation) return;
+        // Не дёргаем обновление, пока у человека открыт попап — чтобы не закрыть его под рукой
+        if (document.querySelector('.leaflet-popup')) return;
+        loadNearbyRides();
+    }, 60000);
 }

@@ -36,4 +36,15 @@ public class SupportMessage {
     public String getStatus() { return status; }
     public void setStatus(String v) { this.status = v; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+
+    @Column(name = "admin_reply", length = 2000)
+    private String adminReply;
+
+    @Column(name = "replied_at")
+    private LocalDateTime repliedAt;
+
+    public String getAdminReply() { return adminReply; }
+    public void setAdminReply(String v) { this.adminReply = v; }
+    public LocalDateTime getRepliedAt() { return repliedAt; }
+    public void setRepliedAt(LocalDateTime v) { this.repliedAt = v; }
 }
