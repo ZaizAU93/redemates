@@ -36,7 +36,7 @@ public class User {
     private Integer noShowCount = 0;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, columnDefinition = "VARCHAR(20) DEFAULT 'ACTIVE'")
+    @Column(nullable = false, length = 20)
     private UserStatus status = UserStatus.ACTIVE;
 
     private String phone;

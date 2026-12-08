@@ -14,9 +14,12 @@ import java.util.*;
 @Service
 public class MessageService {
 
-    /** Статусы, в которых чат открыт. PENDING/REJECTED — переписки ещё нет. */
+    /** Статусы, в которых чат открыт. PENDING/REJECTED — переписки ещё нет.
+     *  NO_SHOW_* и COMPLETED — поездка завершилась, переписка остаётся доступной
+     *  (и именно поэтому её можно открыть и прочитать → бейдж сбрасывается). */
     private static final Set<MatchStatus> CHAT_ALLOWED =
-            Set.of(MatchStatus.CONFIRMING, MatchStatus.CONFIRMED, MatchStatus.COMPLETED);
+            Set.of(MatchStatus.CONFIRMING, MatchStatus.CONFIRMED, MatchStatus.COMPLETED,
+                    MatchStatus.NO_SHOW_PASSENGER, MatchStatus.NO_SHOW_DRIVER);
 
     private static final int MAX_TEXT_LENGTH = 2000;
 
@@ -147,14 +150,22 @@ public class MessageService {
             unreadByMatch.put((Long) row[0], (Long) row[1]);
         }
 
-        // Используем Map для дедупликации по ID собеседника
-        Map<Long, ChatDTO> uniqueChats = new LinkedHashMap<>();
-
+        // Собираем чаты, дедуплицируя по собеседнику.
+        // Если с одним человеком несколько матчей — берём более свежий,
+        // а непрочитанные СУММИРУЕМ по всем матчам с этим собеседником.
+        Map<Long, Long> unreadByPeer = new HashMap<>();
         for (Match m : allMatches) {
             RideRequest ride = m.getRideRequest();
             boolean iAmOwner = ride.getUser().getId().equals(me.getId());
             User peer = iAmOwner ? m.getResponder() : ride.getUser();
+            unreadByPeer.merge(peer.getId(), unreadByMatch.getOrDefault(m.getId(), 0L), Long::sum);
+        }
 
+        Map<Long, ChatDTO> uniqueChats = new LinkedHashMap<>();
+        for (Match m : allMatches) {
+            RideRequest ride = m.getRideRequest();
+            boolean iAmOwner = ride.getUser().getId().equals(me.getId());
+            User peer = iAmOwner ? m.getResponder() : ride.getUser();
             Message last = lastByMatch.get(m.getId());
             ChatDTO chat = new ChatDTO(
                     m.getId(),
@@ -162,18 +173,16 @@ public class MessageService {
                     peer.getFirstName() != null && !peer.getFirstName().isBlank() ? peer.getFirstName() : "Пользователь",
                     peer.getUsername(),
                     peer.getTelegramId(),
-                    peer.getPhotoUrl(),  // ← ДОБАВИТЬ
+                    peer.getPhotoUrl(),
                     last != null ? last.getText() : null,
                     last != null ? last.getCreatedAt() : null,
-                    unreadByMatch.getOrDefault(m.getId(), 0L),
+                    unreadByPeer.getOrDefault(peer.getId(), 0L),   // ← сумма по всем матчам
                     m.getStatus().name()
             );
-
             Long peerId = peer.getId();
             if (!uniqueChats.containsKey(peerId)) {
                 uniqueChats.put(peerId, chat);
             } else {
-                // Если чат уже есть, оставляем тот, где есть последнее сообщение (или более новое)
                 ChatDTO existing = uniqueChats.get(peerId);
                 if (chat.lastMessageTime() != null) {
                     if (existing.lastMessageTime() == null || chat.lastMessageTime().isAfter(existing.lastMessageTime())) {
@@ -182,7 +191,6 @@ public class MessageService {
                 }
             }
         }
-
         List<ChatDTO> chats = new ArrayList<>(uniqueChats.values());
         chats.sort(Comparator.comparing(ChatDTO::lastMessageTime,
                 Comparator.nullsLast(Comparator.reverseOrder())));
@@ -212,5 +220,39 @@ public class MessageService {
                 m.getSender().getTelegramId().equals(viewerTelegramId),
                 Boolean.TRUE.equals(m.getIsRead())
         );
+    }
+
+
+
+    /**
+     * Помечает прочитанными входящие во ВСЕХ матчах с данным собеседником.
+     * У человека может быть несколько матчей с одним и тем же пользователем,
+     * а чат открывается только по одному — сумма непрочитанных иначе никогда не обнулится.
+     */
+    @Transactional
+    public void markAllReadWithPeer(Long peerTelegramId, Long requesterTelegramId) {
+        User me = userRepository.findByTelegramId(requesterTelegramId)
+                .orElseThrow(() -> new RuntimeException("Пользователь не найден"));
+        User peer = userRepository.findByTelegramId(peerTelegramId)
+                .orElseThrow(() -> new RuntimeException("Пользователь не найден"));
+
+        List<Match> withPeer = new ArrayList<>();
+        for (Match m : matchRepository.findByRideRequestUserId(me.getId())) {
+            if (m.getResponder() != null && m.getResponder().getId().equals(peer.getId())) withPeer.add(m);
+        }
+        for (Match m : matchRepository.findByResponderId(me.getId())) {
+            if (m.getRideRequest().getUser().getId().equals(peer.getId())) withPeer.add(m);
+        }
+
+        List<Message> toSave = new ArrayList<>();
+        for (Match m : withPeer) {
+            for (Message msg : messageRepository.findByMatchIdOrderByCreatedAtAsc(m.getId())) {
+                if (!msg.getSender().getId().equals(me.getId()) && !Boolean.TRUE.equals(msg.getIsRead())) {
+                    msg.setIsRead(true);
+                    toSave.add(msg);
+                }
+            }
+        }
+        if (!toSave.isEmpty()) messageRepository.saveAll(toSave);
     }
 }

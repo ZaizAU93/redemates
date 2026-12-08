@@ -115,6 +115,7 @@ let respondedRideIds = new Set();
 let lastPendingCount = null;
 let lastConfirmingCount = null;
 let rideMarkers = []; // массив маркеров чужих заявок
+let lastNearbyRides = [];
 
 // ---------- Утилиты ----------
 
@@ -149,6 +150,12 @@ function showMessage(message, title = 'Информация') {
 }
 
 function roleEmoji(role) { return role === 'DRIVER' ? '🚗' : '🚶'; }
+
+function rolePairLine(myRole) {
+    const other = oppositeRole(myRole);
+    const ru = r => r === 'DRIVER' ? 'водитель' : 'пассажир';
+    return `${roleEmoji(myRole)} вы — ${ru(myRole)}, ${roleEmoji(other)} собеседник — ${ru(other)}`;
+}
 function translateMatchStatus(s) {
     const map = {
         PENDING: 'Ожидает', CONFIRMING: 'Ждёт подтв.', CONFIRMED: 'Подтв.',
@@ -301,6 +308,42 @@ function updateUserMarker(lat, lon, accuracy, flyTo) {
     }
 }
 
+// Мягкая плашка-приглашение включить геолокацию (вместо системного диалога из ниоткуда)
+function showGeoPrompt() {
+    if (document.getElementById('geoPrompt')) return;
+    const screen = document.getElementById('mapScreen');
+    if (!screen) return;
+    const bar = document.createElement('div');
+    bar.id = 'geoPrompt';
+    bar.style.cssText = 'margin:8px 12px 0;padding:10px 12px;background:#e3f2fd;border:1px solid #90caf9;border-radius:12px;display:flex;align-items:center;gap:10px;font-size:13px;line-height:1.35;';
+    bar.innerHTML = `
+        <span style="flex:1;">📍 Включите геолокацию — покажем попутчиков рядом с вами и ваш маршрут на карте.</span>
+        <button class="btn btn-sm" style="white-space:nowrap;" onclick="enableGeolocation()">Включить</button>`;
+    screen.prepend(bar);
+}
+
+function hideGeoPrompt() {
+    document.getElementById('geoPrompt')?.remove();
+}
+
+// Запрос геолокации ПО ТАПУ пользователя — диалог появляется в осознанный момент
+async function enableGeolocation() {
+    localStorage.setItem('rmGeoAsked', '1');
+    const loc = await requestUserLocation();
+    if (loc) {
+        userLocation = loc;
+        hideGeoPrompt();
+        if (mainMap) {
+            updateUserMarker(loc.lat, loc.lon, 50, true);
+            loadNearbyRides();
+        }
+        showToast('✅ Геолокация включена — ищем попутчиков рядом', 'ok');
+    } else {
+        hideGeoPrompt();
+        showToast('Геолокация недоступна. Точку можно выбрать вручную: кнопка 📍 на карте или «Выбрать на карте» в поиске адреса.', 'warn');
+    }
+}
+
 // ---------- Регистрация ----------
 
 async function registerUser() {
@@ -407,13 +450,26 @@ function initMainMap() {
     });
     new LocateControl().addTo(mainMap);
 
-    requestUserLocation().then(loc => {
-        if (loc) {
-            userLocation = loc;
-            updateUserMarker(loc.lat, loc.lon, 50, true);
-            loadNearbyRides();
-        }
-    });
+    // БЕЗ автоматического запроса геолокации при старте:
+    // диалог Telegram не должен вылетать поверх splash-экрана.
+    if (userLocation) {
+        updateUserMarker(userLocation.lat, userLocation.lon, 50, false);
+        loadNearbyRides();
+    } else if (localStorage.getItem('rmGeoAsked')) {
+        // Разрешение уже выдавали раньше → запрос пройдёт тихо, без диалога
+        requestUserLocation().then(loc => {
+            if (loc) {
+                userLocation = loc;
+                updateUserMarker(loc.lat, loc.lon, 50, true);
+                loadNearbyRides();
+            } else {
+                showGeoPrompt();
+            }
+        });
+    } else {
+        // Первый запуск: не пугаем диалогом, предлагаем кнопкой
+        showGeoPrompt();
+    }
 }
 
 async function loadNearbyRides() {
@@ -444,15 +500,15 @@ async function loadNearbyRides() {
 
     if (rides.length === 0) {
         list.innerHTML = `
-            <div style="text-align:center;padding:20px;">
-                <div style="font-size:48px;margin-bottom:12px;">🔍</div>
-                <div style="font-weight:600;margin-bottom:8px;">Рядом никого нет</div>
-                <div style="font-size:13px;color:var(--text-secondary);line-height:1.5;">
-                    В радиусе ${searchRadiusKm} км нет активных попутчиков.<br>
-                    Создайте заявку или подпишитесь на маршрут.
-                </div>
-                <button class="btn btn-sm" style="margin-top:12px;" onclick="switchScreen('createScreen')">Создать заявку</button>
-            </div>`;
+     <div style="text-align:center;padding:10px 8px;">
+         <div style="font-size:26px;margin-bottom:6px;">🔍</div>
+         <div style="font-weight:600;font-size:13px;margin-bottom:4px;">Рядом никого нет</div>
+         <div style="font-size:12px;color:var(--text-secondary);line-height:1.4;">
+             В радиусе ${searchRadiusKm} км нет активных попутчиков.<br>
+             Создайте заявку или подпишитесь на маршрут.
+         </div>
+         <button class="btn btn-sm" style="margin-top:8px;" onclick="switchScreen('createScreen')">Создать заявку</button>
+     </div>`;
         return;
     }
 
@@ -668,8 +724,14 @@ async function pickerSearch() {
     const query = document.getElementById('pickerSearchInput').value.trim();
     if (!query) { renderPickerStatic(); return; }
     try {
-        const resp = await fetch(`/api/geocoding?q=${encodeURIComponent(query)}`);
-        renderPickerResults(await resp.json());
+        // Ищем напрямую с телефона: серверный Nominatim сейчас в рейт-лимите
+        const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=ru&q=' + encodeURIComponent(query);
+        const raw = await fetch(url).then(r => r.json());
+        renderPickerResults(raw.map(p => ({
+            displayName: p.display_name,
+            latitude: parseFloat(p.lat),
+            longitude: parseFloat(p.lon)
+        })));
     } catch (e) {
         renderPickerResults([]);
     }
@@ -703,6 +765,18 @@ function openAddressPickerMap() {
 
 
 async function useMyLocationAsFrom() {
+    // Координата уже есть после карты — не дёргаем системный попап повторно
+    if (userLocation) {
+        assignPlace('from', {
+            displayName: `Моё местоположение (${userLocation.lat.toFixed(4)}, ${userLocation.lon.toFixed(4)})`,
+            latitude: userLocation.lat,
+            longitude: userLocation.lon
+        });
+        reverseGeocodeShort(userLocation.lat, userLocation.lon).then(addr => {
+            assignPlace('from', { displayName: addr, latitude: userLocation.lat, longitude: userLocation.lon });
+        });
+        return;
+    }
     const loc = await requestUserLocation();
     if (!loc) { showMessage('Не удалось получить местоположение', 'Ошибка'); return; }
     userLocation = loc;
@@ -782,7 +856,8 @@ function setPriceChip(mode, chip) {
 
 
 function onOpenCreateScreen() {
-    if (!selectedFrom) useMyLocationAsFrom();
+// Автоподстановка только если координата УЖЕ есть — иначе не дёргаем системный диалог
+    if (!selectedFrom && userLocation) useMyLocationAsFrom();
     loadActiveRide();
     searchMatchesForActiveRide();
 }
@@ -907,11 +982,15 @@ async function createRideRequest() {
         // 🔥 Тост вместо старого баннера
         showToast('✅ Заявка создана. Уведомим, когда появится попутчик.', 'ok');
     } else {
-        showMessage(await resp.text(), 'Ошибка');
+        showMessage(humanError(await resp.text()), 'Ошибка');
     }
 }
 
-
+function humanError(text) {
+    if (!text) return 'Ошибка';
+    if (/<html|Gateway Time-out|502|504/i.test(text)) return 'Сервер не успел ответить. Попробуйте ещё раз.';
+    return text.replace(/["{}]/g, '').slice(0, 200);
+}
 async function searchMatches(fromLat, fromLon, toLat, toLon, departureTime = null, flexibilityMinutes = 30, radius = 5000) {
     const listEl = document.getElementById('matchesList');
     const containerEl = document.getElementById('matchesBlock');
@@ -990,35 +1069,53 @@ async function searchMatchesForActiveRide() {
 }
 
 async function respondToRide(rideId, btn, match = null) {
+    // Блокируем кнопку сразу
+    if (btn) { btn.disabled = true; btn.textContent = 'Отправка…'; }
+
     let seatsParam = '';
     if (match && match.role === 'DRIVER' && match.availableSeats > 1) {
         const seats = prompt(`Сколько мест забронировать? (1–${match.availableSeats})`, '1');
-        if (seats === null) return;
+        if (seats === null) {
+            if (btn) { btn.disabled = false; btn.textContent = 'Откликнуться'; }
+            return;
+        }
         const n = parseInt(seats);
-        if (isNaN(n) || n < 1 || n > match.availableSeats) { showMessage(`Укажите число от 1 до ${match.availableSeats}`, 'Ошибка'); return; }
+        if (isNaN(n) || n < 1 || n > match.availableSeats) {
+            showMessage(`Укажите число от 1 до ${match.availableSeats}`, 'Ошибка');
+            if (btn) { btn.disabled = false; btn.textContent = 'Откликнуться'; }
+            return;
+        }
         seatsParam = `?seats=${n}`;
     }
-    const resp = await fetch(`/api/matches/${rideId}/respond${seatsParam}`, {
-        method: 'POST', headers: { 'X-Telegram-Init-Data': tgInitData }
-    });
-    if (resp.ok) {
-        const result = await resp.json();
-        showMessage(result.message || 'Запрос брони отправлен');
-        respondedRideIds.add(rideId);
-        if (btn) {
-            btn.textContent = 'Отправлено ✓';
-            btn.className = 'btn btn-sm btn-secondary';
-            btn.disabled = true;
+
+    try {
+        const resp = await fetch(`/api/matches/${rideId}/respond${seatsParam}`, {
+            method: 'POST', headers: { 'X-Telegram-Init-Data': tgInitData }
+        });
+        if (resp.ok) {
+            const result = await resp.json();
+            showMessage(result.message || 'Запрос брони отправлен');
+            respondedRideIds.add(rideId);
+            if (btn) {
+                btn.textContent = 'Отправлено ✓';
+                btn.className = 'btn btn-sm btn-secondary';
+                // btn.disabled остаётся true
+            }
             showNotifyBanner();
-        }
-    } else {
-        const errText = await resp.text();
-        if (/не активна|закрыта|отменена|истекла/i.test(errText)) {
-            showToast('Заявка больше не доступна — список обновлён', 'warn');
-            loadNearbyRides();
         } else {
-            showMessage(errText, 'Ошибка');
+            const errText = await resp.text();
+            if (/уже откликнулись/i.test(errText)) {
+                respondedRideIds.add(rideId);
+                showToast('Вы уже откликнулись на эту заявку', 'info');
+                if (btn) { btn.textContent = 'Отправлено ✓'; btn.className = 'btn btn-sm btn-secondary'; }
+            } else {
+                showMessage(errText.replace(/["{}]/g, '').slice(0, 120), 'Ошибка');
+                if (btn) { btn.disabled = false; btn.textContent = 'Откликнуться'; }
+            }
         }
+    } catch (e) {
+        showMessage('Сервер недоступен', 'Ошибка');
+        if (btn) { btn.disabled = false; btn.textContent = 'Откликнуться'; }
     }
 }
 
@@ -1169,7 +1266,7 @@ function switchRidesTab(view) {
 }
 
 
-async function loadNowView() {
+/*async function loadNowView() {
     const list = document.getElementById('myRidesList');
     list.innerHTML = '';
 
@@ -1214,6 +1311,54 @@ async function loadNowView() {
             list.appendChild(renderMatchCardUnified(item.data));
         }
     });
+} */
+
+async function loadNowView() {
+    const list = document.getElementById('myRidesList');
+    list.innerHTML = '';
+
+    const [ridesResp, matchesResp] = await Promise.all([
+        fetch('/api/rides/my', { headers: { 'X-Telegram-Init-Data': tgInitData } }),
+        fetch('/api/matches/my', { headers: { 'X-Telegram-Init-Data': tgInitData } })
+    ]);
+
+    const rides = ridesResp.ok ? await ridesResp.json() : [];
+    const matches = matchesResp.ok ? await matchesResp.json() : [];
+
+    const activeRides = rides.filter(r => r.status === 'ACTIVE' || r.status === 'MATCHED');
+
+    // 🔥 ВАЖНО: в списке "Сейчас" показываем только МОИ отклики на чужие заявки.
+    // Отклики НА МОЮ заявку уже доступны через кнопку "Отклики" на карточке заявки —
+    // иначе при CONFIRMED бронь дублируется: и как карточка заявки, и как "✅ Еду".
+    const activeMatches = matches.filter(m =>
+        m.status === 'PENDING' || m.status === 'CONFIRMING' || m.status === 'CONFIRMED'
+    ).filter(m => m.ownerTelegramId !== currentUser.telegramId);
+
+    if (activeRides.length === 0 && activeMatches.length === 0) {
+        list.innerHTML = '<p class="muted" style="text-align:center;padding:24px;">🎉 Нет активных поездок. Создайте заявку или откликнитесь.</p>';
+        return;
+    }
+
+    const items = [
+        ...activeRides.map(r => ({ type: 'ride', data: r })),
+        ...activeMatches.map(m => ({ type: 'match', data: m }))
+    ];
+
+    // Сортировка: сначала подтверждённые, потом ожидающие
+    items.sort((a, b) => {
+        const priority = { CONFIRMED: 0, MATCHED: 1, CONFIRMING: 2, PENDING: 3, ACTIVE: 4 };
+        const aStatus = a.data.status;
+        const bStatus = b.data.status;
+        return (priority[aStatus] || 99) - (priority[bStatus] || 99);
+    });
+
+    items.forEach(item => {
+        if (item.type === 'ride') {
+            list.appendChild(renderRideCardUnified(item.data));
+        } else {
+            list.appendChild(renderMatchCardUnified(item.data));
+        }
+    });
 }
 
 // Карточка заявки (я водитель)
@@ -1226,17 +1371,21 @@ function renderRideCardUnified(ride) {
     const seatsInfo = ride.availableSeats ? ` · мест: ${ride.availableSeats}` : '';
 
     card.innerHTML = `
-        <div class="ride-header">
-            <span class="role-icon">🚗</span>
-            <span class="role-name">Я ищу попутчиков</span>
-            <span class="status-badge ${ride.status.toLowerCase()}">${escapeHtml(translateRideStatus(ride.status))}</span>
-        </div>
-        <div class="details" style="font-weight:600; margin: 6px 0; font-size: 13px;">
-            <span id="ride_${ride.id}_from">📍 Загрузка...</span> → <span id="ride_${ride.id}_to">📍 Загрузка...</span>
-        </div>
-        <div class="time">${escapeHtml(timeStr)}${escapeHtml(seatsInfo)}</div>
-        <div class="actions"></div>
-    `;
+     <div class="ride-header">
+         <span class="role-icon">${roleEmoji(ride.role)}</span>
+         <span class="role-name">Моя заявка · я ${ride.role === 'DRIVER' ? 'водитель' : 'пассажир'}</span>
+         <span class="status-badge ${ride.status.toLowerCase()}">${escapeHtml(translateRideStatus(ride.status))}</span>
+     </div>
+     <div class="details" style="color:var(--text-secondary);font-size:12px;">
+         ${ride.role === 'DRIVER' ? '🚗 Вы водитель — ищете пассажиров' : '🚶 Вы пассажир — ищете водителя'}
+     </div>
+     <div class="details" style="font-weight:600; margin: 6px 0; font-size: 13px;">
+         <div>🅰 Откуда: <span id="ride_${ride.id}_from">📍 Загрузка...</span></div>
+         <div>🅱 Куда: <span id="ride_${ride.id}_to">📍 Загрузка...</span></div>
+     </div>
+     <div class="time">${escapeHtml(timeStr)}${escapeHtml(seatsInfo)}</div>
+     <div class="actions"></div>
+ `;
 
     reverseGeocodeShort(ride.fromLat, ride.fromLon).then(addr => {
         const el = document.getElementById(`ride_${ride.id}_from`);
@@ -1306,16 +1455,20 @@ function renderMatchCardUnified(match) {
     else if (match.status === 'CONFIRMED') statusText = '✅ Еду';
 
     card.innerHTML = `
-        <div class="ride-header">
-            <span class="role-icon">🚶</span>
-            <span class="role-name">${statusText} · ${escapeHtml(match.ownerName)}</span>
-        </div>
-        <div class="details" style="font-weight:600; margin: 6px 0; font-size: 13px;">
-            <span id="match_${match.id}_from">📍 Загрузка...</span> → <span id="match_${match.id}_to">📍 Загрузка...</span>
-        </div>
-        <div class="time">${escapeHtml(timeStr)}${escapeHtml(seatsStr)}</div>
-        <div class="actions"></div>
-    `;
+     <div class="ride-header">
+         <span class="role-icon">${roleEmoji(currentUser.role)}</span>
+         <span class="role-name">${statusText} · ${escapeHtml(match.ownerName)}</span>
+     </div>
+     <div class="details" style="color:var(--text-secondary);font-size:12px;">
+         🤝 Ваша бронь в чужой заявке. ${rolePairLine(currentUser.role)}
+     </div>
+     <div class="details" style="font-weight:600; margin: 6px 0; font-size: 13px;">
+         <div>🅰 Откуда: <span id="match_${match.id}_from">📍 Загрузка...</span></div>
+         <div>🅱 Куда: <span id="match_${match.id}_to">📍 Загрузка...</span></div>
+     </div>
+     <div class="time">${escapeHtml(timeStr)}${escapeHtml(seatsStr)}</div>
+     <div class="actions"></div>
+ `;
 
     reverseGeocodeShort(match.fromLat, match.fromLon).then(addr => {
         const el = document.getElementById(`match_${match.id}_from`);
@@ -1364,14 +1517,12 @@ function renderMatchCardUnified(match) {
         chatBtn.onclick = () => { switchScreen('chatsScreen'); openChat(match.id, match.ownerName); };
         actions.appendChild(chatBtn);
 
-        // ℹ️ Детали чужой заявки (маршрут, время, профиль владельца)
         const detailsBtn = document.createElement('button');
         detailsBtn.className = 'btn btn-sm btn-secondary';
         detailsBtn.textContent = 'ℹ️ Детали';
         detailsBtn.onclick = () => openRideDetails(match.rideRequestId);
         actions.appendChild(detailsBtn);
 
-        // ✅ Исход поездки — то, чего не хватало
         const iAmDriver = currentUser.role === 'DRIVER';
         const okBtn = document.createElement('button');
         okBtn.className = 'btn btn-sm btn-secondary';
@@ -1396,11 +1547,17 @@ function renderMatchCardUnified(match) {
         };
         actions.appendChild(cancelBtn);
 
-        // Подсказка, что будет дальше
-        const hint = document.createElement('div');
-        hint.style.cssText = 'font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.4;';
-        hint.textContent = 'После поездки отметьте исход: оба участника подтверждают — и откроется возможность оставить отзыв.';
-        card.appendChild(hint);
+        if (match.departureTime && new Date(match.departureTime) < new Date()) {
+            const warn = document.createElement('div');
+            warn.style.cssText = 'font-size:12px;color:#d32f2f;margin-top:8px;font-weight:600;';
+            warn.textContent = '⏰ Время поездки прошло — отметьте исход, чтобы завершить бронь.';
+            card.appendChild(warn);
+        } else {
+            const hint = document.createElement('div');
+            hint.style.cssText = 'font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.4;';
+            hint.textContent = 'После поездки отметьте исход: оба участника подтверждают — и откроется возможность оставить отзыв.';
+            card.appendChild(hint);
+        }
     }
 
     return card;
@@ -1416,7 +1573,10 @@ async function loadHistoryView() {
         fetch('/api/matches/my', { headers: { 'X-Telegram-Init-Data': tgInitData } })
     ]);
 
-    const rides = ridesResp.ok ? await ridesResp.json() : [];
+    /*
+    const allRides = ridesResp.ok ? await ridesResp.json() : [];
+    // История = только закрытые; живые (ACTIVE/MATCHED) живут во вкладке «Сейчас»
+    const rides = allRides.filter(r => !['ACTIVE', 'MATCHED'].includes(r.status));
     const allMatches = matchesResp.ok ? await matchesResp.json() : [];
     const doneMatches = allMatches.filter(m =>
         ['COMPLETED', 'NO_SHOW_PASSENGER', 'NO_SHOW_DRIVER'].includes(m.status)
@@ -1425,6 +1585,20 @@ async function loadHistoryView() {
     // Единый поток событий: заявки + завершённые отклики
     const events = [
         ...rides.map(r => ({ kind: 'ride',  date: new Date(r.departureTime || r.createdAt || 0), data: r })),
+        ...doneMatches.map(m => ({ kind: 'match', date: new Date(m.departureTime || m.createdAt || 0), data: m }))
+    ];
+*/
+
+
+    const allRides = ridesResp.ok ? await ridesResp.json() : [];
+    // История = только завершённые поездки (без отменённых и истёкших)
+    const rides = allRides.filter(r => r.status === 'COMPLETED');
+    const allMatches = matchesResp.ok ? await matchesResp.json() : [];
+    const doneMatches = allMatches.filter(m =>
+        ['COMPLETED', 'NO_SHOW_PASSENGER', 'NO_SHOW_DRIVER'].includes(m.status)
+    );
+    const events = [
+        ...rides.map(r => ({ kind: 'ride', date: new Date(r.departureTime || r.createdAt || 0), data: r })),
         ...doneMatches.map(m => ({ kind: 'match', date: new Date(m.departureTime || m.createdAt || 0), data: m }))
     ];
 
@@ -1535,12 +1709,14 @@ function renderRideCard(ride) {
             <span class="role-name">Моя заявка (${ride.role === 'PASSENGER' ? 'Пассажир' : 'Водитель'})</span>
             <span class="status-badge ${ride.status.toLowerCase()}">${escapeHtml(translateRideStatus(ride.status))}</span>
         </div>
-        <div class="details" style="font-weight:600; margin: 6px 0; font-size: 13px;">
-            <span id="${routeId}_from">📍 Загрузка...</span> → <span id="${routeId}_to">📍 Загрузка...</span>
-        </div>
+     <div class="details" style="font-weight:600; margin: 6px 0; font-size: 13px;">
+         <div>🅰 Откуда: <span id="${routeId}_from">📍 Загрузка...</span></div>
+         <div>🅱 Куда: <span id="${routeId}_to">📍 Загрузка...</span></div>
+     </div>
         <div class="time">${escapeHtml(timeStr)}${escapeHtml(seatsInfo)}${escapeHtml(priceInfo)}</div>
         ${ride.note ? `<div class="details" style="color:var(--text-secondary);">${escapeHtml(ride.note)}</div>` : ''}
         ${ride.status === 'MATCHED' ? '<div class="details" style="color:#1565c0;font-weight:600; margin-top:4px;">🤝 Есть бронь. Подтверждение — во вкладке «Мои отклики»</div>' : ''}
+        
     `;
 
     reverseGeocodeShort(ride.fromLat, ride.fromLon).then(addr => {
@@ -1824,7 +2000,7 @@ async function renderResponsesRideCard(rideId) {
         card.innerHTML = `
             <div class="ride-header">
                 <span class="role-icon">${roleEmoji(d.role)}</span>
-                <span class="role-name">${d.role === 'DRIVER' ? 'Водитель' : 'Пассажир'}</span>
+                             <span class="role-name">Ваша заявка · вы ${d.role === 'DRIVER' ? '🚗 водитель' : '🚶 пассажир'}</span>
                 <span class="status-badge ${d.status.toLowerCase()}">${escapeHtml(translateRideStatus(d.status))}</span>
             </div>
             <div class="responses-ride-route">
@@ -1896,6 +2072,7 @@ function buildResponseCard(match, rideId) {
             <span class="match-status ${match.status.toLowerCase()}">${escapeHtml(translateMatchStatus(match.status))}</span>
         </div>
         <div class="response-meta">${ratingStr} · ${tripsStr}${seatsStr ? ' · ' + seatsStr : ''}</div>
+             <div class="response-meta">${roleEmoji(oppositeRole(currentUser.role))} Отклик на вашу заявку как ${oppositeRole(currentUser.role) === 'DRIVER' ? 'водитель' : 'пассажир'}</div>
         ${aboutStr}
         <div class="response-meta">Отклик: ${escapeHtml(dateStr)}</div>
         <div class="response-actions"></div>`;
@@ -1957,16 +2134,28 @@ function buildResponseCard(match, rideId) {
         actions.appendChild(chatBtn); actions.appendChild(okBtn); actions.appendChild(noBtn);
     }
 
-    if (match.status === 'COMPLETED' && !match.hasReviewed) {
-        const reviewBtn = document.createElement('button');
-        reviewBtn.className = 'btn btn-sm';
-        reviewBtn.textContent = '⭐ Оставить отзыв';
-        reviewBtn.onclick = async () => {
-            const r = await fetch(`/api/reviews/counterparty/${match.rideRequestId}`, { headers: { 'X-Telegram-Init-Data': tgInitData } });
-            if (r.ok) openReviewModal(match.rideRequestId, Number(await r.json()));
-            else showToast(await r.text(), 'err');
-        };
-        actions.appendChild(reviewBtn);
+    // === ИСХОД И ОТЗЫВ ===
+    if (['COMPLETED', 'NO_SHOW_PASSENGER', 'NO_SHOW_DRIVER'].includes(match.status)) {
+        if (match.hasReviewed) {
+            // Отзыв уже оставлен — показываем плашку
+            const reviewedText = document.createElement('div');
+            reviewedText.style.cssText = 'font-size:13px;color:var(--text-secondary);margin-top:8px;font-weight:600;';
+            reviewedText.textContent = '✅ Отзыв оставлен';
+            actions.appendChild(reviewedText);
+        } else {
+            // Отзыва ещё нет — кнопка
+            const reviewBtn = document.createElement('button');
+            reviewBtn.className = 'btn btn-sm';
+            reviewBtn.textContent = '⭐ Оставить отзыв';
+            reviewBtn.onclick = async () => {
+                const r = await fetch(`/api/reviews/counterparty/${match.rideRequestId}`, {
+                    headers: { 'X-Telegram-Init-Data': tgInitData }
+                });
+                if (r.ok) openReviewModal(match.rideRequestId, Number(await r.json()));
+                else showToast(await r.text(), 'err');
+            };
+            actions.appendChild(reviewBtn);
+        }
     }
 
     return card;
@@ -2046,18 +2235,25 @@ function renderResponseCard(match) {
         ? `<div style="color:var(--primary);font-weight:600;margin-top:2px;">💰 ${match.pricePerSeat} BYN</div>` : '';
 
     item.innerHTML = `
-        <div class="ride-header">
-            <span class="role-icon">👤</span>
-            <span class="role-name" style="flex:1;">Отклик на заявку ${escapeHtml(match.ownerName)}</span>
-            <span class="match-status ${match.status.toLowerCase()}">${escapeHtml(translateMatchStatus(match.status))}${escapeHtml(seatsNote)}</span>
-        </div>
+     <div class="ride-header">
+         <span class="role-icon">${roleEmoji(currentUser.role)}</span>
+         <span class="role-name" style="flex:1;">Мой отклик · заявка ${escapeHtml(match.ownerName)}</span>
+         <span class="match-status ${match.status.toLowerCase()}">${escapeHtml(translateMatchStatus(match.status))}${escapeHtml(seatsNote)}</span>
+     </div>
+     <div style="font-size:12px; color:var(--text-secondary); margin-bottom:2px;">
+         🤝 ${rolePairLine(currentUser.role)} · владелец заявки — ${escapeHtml(match.ownerName)}
+     </div>
+     <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px;">
+         ${ratingStr} · ${tripsStr}
+     </div>
         <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px;">
             ${ratingStr} · ${tripsStr}
         </div>
         ${aboutMeStr}
-        <div class="details" style="font-weight:600; margin: 6px 0; font-size:13px;">
-            <span id="${routeId}_from">📍 Загрузка...</span> → <span id="${routeId}_to">📍 Загрузка...</span>
-        </div>
+     <div class="details" style="font-weight:600; margin: 6px 0; font-size:13px;">
+         <div>🅰 Откуда: <span id="${routeId}_from">📍 Загрузка...</span></div>
+         <div>🅱 Куда: <span id="${routeId}_to">📍 Загрузка...</span></div>
+     </div>
         <div class="time">🕒 ${escapeHtml(timeStr)}</div>
         ${priceStr}
         ${match.note ? `<div class="details" style="color:var(--text-secondary); margin-top:4px;">${escapeHtml(match.note)}</div>` : ''}
@@ -2109,7 +2305,7 @@ function renderResponseCard(match) {
         noBtn.onclick = () => reportOutcome(match.id, counterpart);
         item.appendChild(noBtn);
     }
-    if (match.status === 'COMPLETED') {
+    if (['COMPLETED', 'NO_SHOW_PASSENGER', 'NO_SHOW_DRIVER'].includes(match.status)) {
         if (match.hasReviewed) {
             const reviewedText = document.createElement('div');
             reviewedText.style.cssText = 'font-size:13px; color:var(--text-secondary); margin-top:8px; font-weight:600;';
@@ -2136,6 +2332,7 @@ async function loadChats() {
     const resp = await fetch('/api/messages/chats', { headers: { 'X-Telegram-Init-Data': tgInitData } });
     if (!resp.ok) { document.getElementById('chatsList').innerHTML = '<p>Не удалось загрузить чаты</p>'; return; }
     const chats = await resp.json();
+    chats.sort((a, b) => new Date(b.lastMessageTime || 0) - new Date(a.lastMessageTime || 0));
     const list = document.getElementById('chatsList');
     list.innerHTML = '';
     if (chats.length === 0) { list.innerHTML = '<p>Нет активных переписок. Чат откроется после подтверждения брони.</p>'; return; }
@@ -2156,7 +2353,17 @@ async function loadChats() {
             </div>
         `;
 
-        item.onclick = () => openChat(chat.matchId, chat.peerName);
+        item.onclick = async () => {
+            // Читаем ВСЮ переписку с человеком (во всех матчах), а не только открытый матч
+            try {
+                await fetch(`/api/messages/read-peer/${chat.peerTelegramId}`, {
+                    method: 'POST',
+                    headers: { 'X-Telegram-Init-Data': tgInitData }
+                });
+            } catch (e) { /* не критично */ }
+            openChat(chat.matchId, chat.peerName);
+            updateUnreadBadge();
+        };
         list.appendChild(item);
     });
 }
@@ -2543,6 +2750,7 @@ async function submitReview() {
     if (resp.ok) {
         showMessage('Спасибо за отзыв!');
         closeReviewModal();
+        if (currentResponsesRideId) renderResponsesRideCard(currentResponsesRideId);
         // Перерисовываем все списки, чтобы кнопка пропала
         loadMyRides();
         loadMyResponses();
@@ -2747,75 +2955,29 @@ async function reverseGeocodeShort(lat, lon) {
     }
 }
 
-/*
 async function loadUserReviews(telegramId, container) {
     if (!telegramId || !container) return;
-
-    // Если отзывы уже загружали — берём из кэша
-    if (reviewsCache.has(telegramId)) {
-        container.innerHTML = reviewsCache.get(telegramId);
-        return;
-    }
-
+    if (reviewsCache.has(telegramId)) { container.innerHTML = reviewsCache.get(telegramId); return; }
+    container.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);">Загрузка отзывов...</div>';
     try {
-        container.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);">Загрузка отзывов...</div>';
         const resp = await fetch(`/api/reviews/about?telegramId=${telegramId}`, { headers: { 'X-Telegram-Init-Data': tgInitData } });
-
-        if (!resp.ok) {
-            container.innerHTML = '';
-            return;
-        }
-
+        if (!resp.ok) { container.innerHTML = ''; return; }
         const reviews = await resp.json();
         if (!reviews.length) {
-            const emptyHtml = '<div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Отзывов пока нет</div>';
-            container.innerHTML = emptyHtml;
-            reviewsCache.set(telegramId, emptyHtml);
-            return;
+            const empty = '<div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Отзывов пока нет</div>';
+            container.innerHTML = empty; reviewsCache.set(telegramId, empty); return;
         }
-
-        let html = `<div style="font-size:12px;font-weight:600;margin-bottom:4px;color:var(--text-secondary);">Последние отзывы:</div>`;
-
-        // Показываем 2 последних отзыва
-        reviews.slice(0, 2).forEach(r => {
-            html += `<div style="font-size:12px;padding:6px 8px;background:#f8f9fa;border-radius:8px;margin-bottom:4px;border-left:2px solid var(--primary);">
+        const html = reviews.slice(0, 2).map(r => `
+            <div style="font-size:12px;padding:6px 8px;background:#f8f9fa;border-radius:8px;margin-bottom:4px;border-left:2px solid var(--primary);">
                 <strong>${escapeHtml(r.authorName || 'Пользователь')}</strong>
                 <span style="color:#ff9800;">${'⭐'.repeat(r.rating || 0)}</span>
-                ${r.comment ? `<div style="margin-top:2px;color:var(--text-primary);">"${escapeHtml(r.comment)}"</div>` : ''}
-            </div>`;
-        });
-
-        if (reviews.length > 2) {
-            html += `<div style="font-size:11px;color:var(--primary);margin-top:2px;">...и ещё ${reviews.length - 2} отзывов</div>`;
-        }
-
-        container.innerHTML = html;
-        reviewsCache.set(telegramId, html);
-    } catch (e) {
-        container.innerHTML = '';
-    }
-} */
-
-// внутри openProfileScreen, блок загрузки отзывов
-async function loadRecentReviewsScreen(telegramId) {
-    const box = document.getElementById('recentReviewsScreen');
-    if (!box) return;
-    box.innerHTML = '<p class="muted" style="font-size:13px">Загрузка…</p>';
-    try {
-        const r = await fetch(`/api/reviews/about?telegramId=${telegramId}`, {
-            headers: { 'X-Telegram-Init-Data': tgInitData }
-        });
-        if (!r.ok) throw new Error('http');
-        const reviews = await r.json();
-        if (reviews.length === 0) {
-            box.innerHTML = '<p class="muted" style="font-size:13px">Отзывов пока нет</p>';
-            return;
-        }
-        box.innerHTML = reviews.slice(0, 3).map(renderReviewCard).join('');
-    } catch (e) {
-        box.innerHTML = '<p class="muted" style="font-size:13px">Не удалось загрузить отзывы</p>';
-    }
+                ${r.comment ? `<div style="margin-top:2px;">"${escapeHtml(r.comment)}"</div>` : ''}
+            </div>`).join('');
+        container.innerHTML = html; reviewsCache.set(telegramId, html);
+    } catch (e) { container.innerHTML = ''; }
 }
+
+
 
 async function loadUserReviews(telegramId, container) {
     if (!telegramId || !container) return;
@@ -3118,11 +3280,20 @@ function reportOutcome(matchId, outcome) {
     if (!confirm(labels[outcome] + '?')) return;
     fetch(`/api/matches/${matchId}/outcome?outcome=${outcome}`, {
         method: 'PUT', headers: { 'X-Telegram-Init-Data': tgInitData }
-    }).then(r => {
-        if (r.ok) showMessage('Зафиксировали. Второй стороне тоже нужно подтвердить исход.');
-        else r.text().then(t => showMessage(t.replace(/["{}]/g, ''), 'Ошибка'));
+    }).then(async r => {
+        const text = await r.text();
+        if (r.ok) {
+            showMessage('Зафиксировали. Второй стороне тоже нужно подтвердить исход.');
+        } else if (/уже завершена|уже отметили|подтверждённой брони/i.test(text)) {
+            // Закрытая бронь — не пугаем, а объясняем и перерисовываем списки
+            showToast(text.replace(/["{}]/g, '').slice(0, 120), 'info');
+        } else {
+            showMessage(text.replace(/["{}]/g, '').slice(0, 200), 'Ошибка');
+        }
+        // ВСЕГДА освежаем списки: закрытая бронь должна уйти из «Сейчас» в «Историю»
+        loadNowView();
+        loadMyRides();
         if (typeof currentRideId === 'number') loadResponsesForRide(currentRideId);
-        loadMyResponses();
     });
 }
 

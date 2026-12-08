@@ -52,4 +52,12 @@ public class MessageController {
     }
 
     public record SendMessageRequest(String text) {}
+
+    @PostMapping("/read-peer/{peerTelegramId}")
+    public Map<String, Object> markReadWithPeer(@PathVariable Long peerTelegramId,
+                                                @RequestHeader("X-Telegram-Init-Data") String initData) {
+        Long telegramId = authService.authenticate(initData);
+        messageService.markAllReadWithPeer(peerTelegramId, telegramId);
+        return Map.of("ok", true);
+    }
 }

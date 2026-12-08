@@ -105,7 +105,8 @@ public class UserController {
                 vehicle != null ? vehicle.getSeats() : null,
                 user.getCurrency() != null ? user.getCurrency() : "BYN",
                 user.getAboutMe(),
-                user.getPhotoUrl()
+                user.getPhotoUrl(),
+                user.getChatId()
         );
     }
 }

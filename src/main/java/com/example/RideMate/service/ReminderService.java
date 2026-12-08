@@ -160,4 +160,48 @@ private void sendReminderToResponder(RideRequest ride) {
             }
         }
     }
+
+    /**
+     * Напоминает про исход поездки тем, у кого CONFIRMED матч уже прошёл по времени,
+     * но ни одна сторона не нажала «Состоялась» / «не пришёл».
+     * Запускается каждые 5 минут вместе с sendReminders.
+     * Окно: от 1 часа после выезда (чтобы не долбить во время самой поездки)
+     *        до 7 дней (после — уже не актуально).
+     * Одному матчу шлём максимум одно напоминание (outcomeReminderSent).
+     */
+    @Scheduled(fixedRate = 300000, initialDelay = 60000)
+    @Transactional
+    public void remindOutcome() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Match> stale = matchRepository.findConfirmedWithoutOutcomeBetween(
+                now.minusDays(7), now.minusHours(1));
+
+        for (Match m : stale) {
+            RideRequest ride = m.getRideRequest();
+            User owner = ride.getUser();
+            User responder = m.getResponder();
+
+            String from = geocoding.addressOf(ride.getFromLocation().getY(), ride.getFromLocation().getX());
+            String to   = geocoding.addressOf(ride.getToLocation().getY(),   ride.getToLocation().getX());
+            String text = "⚠️ <b>Поездка не завершена</b>\n\n"
+                    + from + " → " + to + "\n"
+                    + "Время выезда: " + ride.getDepartureTime() + "\n\n"
+                    + "Откройте RideMate → «Заявки» → «Сейчас» и отметьте исход:\n"
+                    + "«✅ Состоялась» или «⚠️ не пришёл/не выехал».\n"
+                    + "После этого обе стороны смогут оставить отзыв.";
+
+            if (owner != null && owner.getChatId() != null) {
+                telegramBotService.sendMessageWithAppButton(owner.getChatId(), text);
+            }
+            if (responder != null && responder.getChatId() != null) {
+                telegramBotService.sendMessageWithAppButton(responder.getChatId(), text);
+            }
+
+            m.setOutcomeReminderSent(true);
+            matchRepository.save(m);
+
+            // Rate-limit Nominatim
+            try { Thread.sleep(1100); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        }
+    }
 }

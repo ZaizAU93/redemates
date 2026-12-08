@@ -45,4 +45,8 @@ public class Match {
     @Enumerated(EnumType.STRING)
     @Column(name = "passenger_outcome")
     private OutcomeReport passengerOutcome;
+
+    // Отметка, что напоминание об исходе поездки уже отправлено (не долбим повторно)
+    @Column(name = "outcome_reminder_sent")
+    private Boolean outcomeReminderSent = false;
 }

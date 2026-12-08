@@ -5,5 +5,7 @@ public record UserResponseDTO(
         String role, Double rating, Integer tripCount,
         String vehicleBrand, String vehicleModel, String vehicleColor, Integer vehicleSeats,
         String currency, String aboutMe,
-        String photoUrl          // ← новое
+        String photoUrl,
+
+        Long chatId
 ) {}
