@@ -458,6 +458,13 @@ public class RideRequestService {
             throw new RuntimeException("Можно отменить только свою заявку");
         }
 
+        if (ride.getAcceptedMatchId() != null) {
+            Match acc = matchRepository.findById(ride.getAcceptedMatchId()).orElse(null);
+            if (acc != null && (acc.getDriverOutcome() != null || acc.getPassengerOutcome() != null)) {
+                throw new RuntimeException("По брони уже зафиксирован исход — отмена заявки невозможна.");
+            }
+        }
+
         List<Match> pendingMatches = matchRepository.findByRideRequestIdAndStatus(ride.getId(), MatchStatus.PENDING);
         for (Match m : pendingMatches) {
             User responder = m.getResponder();
@@ -735,25 +742,21 @@ public class RideRequestService {
                 .orElseThrow(() -> new RuntimeException("Пользователь не найден"));
         Point userPoint = geometryFactory.createPoint(new Coordinate(lon, lat));
         userPoint.setSRID(4326);
-        List<RideRequest> nearby = rideRequestRepository.findActiveRidesNearLocation(
-                userPoint, radiusMeters, user.getId());
+        List<RideRequest> nearby = rideRequestRepository.findActiveRidesNearLocation(userPoint, radiusMeters, user.getId());
         Role oppositeRole = (user.getRole() == Role.DRIVER) ? Role.PASSENGER : Role.DRIVER;
-
-        // Не показываем заявки, на которые я уже откликнулся (кроме отклонённых)
         Set<Long> myRespondedIds = matchRepository.findByResponderTelegramId(telegramId).stream()
                 .filter(m -> m.getStatus() != MatchStatus.REJECTED)
                 .map(m -> m.getRideRequest().getId())
                 .collect(Collectors.toSet());
-
         List<RideRequest> filtered = nearby.stream()
                 .filter(r -> r.getRole() == oppositeRole)
                 .filter(r -> !myRespondedIds.contains(r.getId()))
+                .filter(r -> !isFullyBooked(r))
                 .collect(Collectors.toList());
-
-        return filtered.stream()
-                .map(r -> toDTO(r, user))
-                .collect(Collectors.toList());
+        return filtered.stream().map(r -> toDTO(r, user)).collect(Collectors.toList());
     }
+
+
 
     /** Заявка полностью закрыта подтверждёнными бронями — не показывать в поиске. */
     private boolean isFullyBooked(RideRequest r) {

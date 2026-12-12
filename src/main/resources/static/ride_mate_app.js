@@ -488,6 +488,7 @@ async function loadNearbyRides() {
         return;
     }
     const rides = await resp.json();
+    lastNearbyRides = rides;
 
     // Маркеры рисуем ВСЕГДА
     drawRideMarkers(rides);
@@ -527,12 +528,10 @@ async function loadNearbyRides() {
         const timeStr = ride.departureTime ? new Date(ride.departureTime).toLocaleString('ru-RU') : '—';
         item.innerHTML = `
             <div style="font-weight:600;margin-bottom:4px;">${roleIcon} ${ride.role === 'DRIVER' ? 'Водитель' : 'Пассажир'}</div>
-            <div style="font-size:13px;margin-bottom:4px;">
-               ${ride.fromAddress && !ride.fromAddress.startsWith('Точка')
-            ? ride.fromAddress
-            : `${ride.fromLat.toFixed(4)}, ${ride.fromLon.toFixed(4)}`}
-                ${ride.toAddress || `${ride.toLat.toFixed(4)}, ${ride.toLon.toFixed(4)}`}
-            </div>
+         <div style="font-size:13px;margin-bottom:4px;">
+            <div>🅰 ${ride.fromAddress && !ride.fromAddress.startsWith('Точка') ? ride.fromAddress : `${ride.fromLat.toFixed(4)}, ${ride.fromLon.toFixed(4)}`}</div>
+            <div>🅱 ${ride.toAddress || `${ride.toLat.toFixed(4)}, ${ride.toLon.toFixed(4)}`}</div>
+         </div>
             <div style="font-size:12px;color:var(--text-secondary);">
                 🕒 ${timeStr} · Мест: ${ride.availableSeats || ride.passengerCount || '?'}
             </div>`;
@@ -1096,6 +1095,7 @@ async function respondToRide(rideId, btn, match = null) {
             const result = await resp.json();
             showMessage(result.message || 'Запрос брони отправлен');
             respondedRideIds.add(rideId);
+            loadNearbyRides();
             if (btn) {
                 btn.textContent = 'Отправлено ✓';
                 btn.className = 'btn btn-sm btn-secondary';
@@ -3136,7 +3136,7 @@ async function openRideDetails(rideId) {
 
 // Ловим пару «широта, долгота» с 3-6 знаками после точки, в скобках или без.
 // Даты («22.11.2026») и цены не совпадают: у них мало знаков после точки или нет второй группы.
-const COORD_PATTERN = /[(]?\s*(\d{1,2}\.\d{3,6}),\s*(\d{1,3}\.\d{3,6})\s*[)]?/g;
+const COORD_PATTERN = /[(]?(\d{1,2}\.\d{3,6}),\s*(\d{1,3}\.\d{3,6})[)]?/g;
 
 
 async function beautifyCoordinates(root = document.body) {

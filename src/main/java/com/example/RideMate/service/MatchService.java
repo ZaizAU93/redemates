@@ -235,11 +235,23 @@ public class MatchService {
 
     @Transactional
     public void cancelMatch(Long matchId, Long requesterTelegramId) {
+
+
+
         Match match = matchRepository.findById(matchId)
                 .orElseThrow(() -> new RuntimeException("Бронь не найдена"));
         RideRequest rideRequest = match.getRideRequest();
         Long ownerTelegramId = rideRequest.getUser().getTelegramId();
         Long responderTelegramId = match.getResponder().getTelegramId();
+
+        if (match.getDriverOutcome() != null || match.getPassengerOutcome() != null) {
+            throw new RuntimeException("Исход уже зафиксирован — отмена невозможна. Дождитесь вторую сторону или обратитесь в поддержку.");
+        }
+        if (match.getStatus() == MatchStatus.COMPLETED
+                || match.getStatus() == MatchStatus.NO_SHOW_PASSENGER
+                || match.getStatus() == MatchStatus.NO_SHOW_DRIVER) {
+            throw new RuntimeException("Поездка уже завершена — отмена невозможна.");
+        }
 
         if (!requesterTelegramId.equals(ownerTelegramId) && !requesterTelegramId.equals(responderTelegramId)) {
             throw new RuntimeException("Вы не участник этой брони");
@@ -265,9 +277,14 @@ public class MatchService {
         if (wasHoldingSeats && rideRequest.getRole() == Role.DRIVER) {
             rideRequestRepository.incrementSeats(rideRequest.getId(), match.getSeats());
         }
-        rideRequest.setStatus(RideStatus.ACTIVE);
+      //  rideRequest.setStatus(RideStatus.ACTIVE);
+        int flexMin = rideRequest.getTimeFlexibilityMinutes() != null ? rideRequest.getTimeFlexibilityMinutes() : 30;
+        LocalDateTime deadline_1 = rideRequest.getDepartureTime() != null
+                ? rideRequest.getDepartureTime().plusMinutes(flexMin) : LocalDateTime.now();
+        rideRequest.setStatus(LocalDateTime.now().isAfter(deadline_1) ? RideStatus.EXPIRED : RideStatus.ACTIVE);
         rideRequest.setAcceptedMatchId(null);
         rideRequestRepository.save(rideRequest);
+
 
         Long otherTelegramId = requesterTelegramId.equals(ownerTelegramId) ? responderTelegramId : ownerTelegramId;
         User otherUser = userRepository.findByTelegramId(otherTelegramId).orElse(null);
@@ -310,7 +327,7 @@ public class MatchService {
         // 4) Повторный клик с ТЕМ ЖЕ исходом — тихий no-op, ничего не ломаем и не спамим
         OutcomeReport myReport = iAmDriver ? match.getDriverOutcome() : match.getPassengerOutcome();
         if (myReport == outcome) {
-            return match.getStatus();
+            return match.getStatus(); // повторный клик тем же исходом — тихий no-op
         }
         //    Если исход ДРУГОЙ — разрешаем передумать, пока поездка не закрыта
         // ====================================================================

@@ -1842,6 +1842,20 @@
         </div>
     </div>
 </div>
-<script src="ride_mate_app.js"></script>
+
+<script src="ride_mate_app.js?v=202612122c"></script>
+<script src="ride_detail_pro.js?v=202612122c"></script>
+<script src="ride_mate_launch_fix.js?v=202612122c"></script>
+<script src="rides_screen_pro.js?v=202612122c"></script>
+<script src="ride_mate_delta_fix.js?v=20261212i"></script>
+
+<script>
+    window.addEventListener('load', function () {
+        setTimeout(function () {
+            var s = document.getElementById('splashScreen');
+            if (s) { s.style.transition = 'opacity .6s'; s.style.opacity = '0'; setTimeout(function () { if (s.parentNode) s.remove(); }, 650); }
+        }, 4500);
+    });
+</script>
 </body>
 </html>
